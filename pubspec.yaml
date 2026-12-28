@@ -37,6 +37,8 @@ dependencies:
   cupertino_icons: ^1.0.8
   shared_preferences: ^2.5.6
   share_plus: ^13.3.1
+  image_picker: ^1.2.4
+  speech_to_text: ^7.5.0
 
 dev_dependencies:
   flutter_test:
@@ -60,6 +62,9 @@ flutter:
   # included with your application, so that you can use the icons in
   # the material Icons class.
   uses-material-design: true
+
+  assets:
+    - assets/icon/app_icon.png
 
   fonts:
     - family: Vazirmatn

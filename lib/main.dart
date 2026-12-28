@@ -4,6 +4,7 @@ import 'core/constants/app_strings.dart';
 import 'core/theme/app_theme.dart';
 import 'models/app_settings.dart';
 import 'screens/notes_home_screen.dart';
+import 'screens/splash_screen.dart';
 import 'services/note_storage.dart';
 import 'services/settings_storage.dart';
 
@@ -16,10 +17,12 @@ class NotebookApp extends StatefulWidget {
     super.key,
     this.storage,
     this.settingsStorage,
+    this.splashDuration = const Duration(milliseconds: 1600),
   });
 
   final NoteStorage? storage;
   final SettingsStorage? settingsStorage;
+  final Duration splashDuration;
 
   @override
   State<NotebookApp> createState() => _NotebookAppState();
@@ -61,10 +64,13 @@ class _NotebookAppState extends State<NotebookApp> {
           child: child ?? const SizedBox.shrink(),
         );
       },
-      home: NotesHomeScreen(
-        storage: _storage,
-        settings: _settings,
-        onSettingsChanged: _updateSettings,
+      home: SplashScreen(
+        duration: widget.splashDuration,
+        nextScreen: NotesHomeScreen(
+          storage: _storage,
+          settings: _settings,
+          onSettingsChanged: _updateSettings,
+        ),
       ),
     );
   }

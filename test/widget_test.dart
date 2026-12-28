@@ -22,7 +22,8 @@ void main() {
     expect(formatted, contains('۱۴۰۵'));
   });
 
-  test('NoteStorage and SettingsStorage persist data', () async {
+  test('NoteStorage and SettingsStorage persist notes, images, and settings',
+      () async {
     final prefs = await SharedPreferences.getInstance();
     final noteStorage = NoteStorage(prefs);
     final settingsStorage = SettingsStorage(prefs);
@@ -36,6 +37,7 @@ void main() {
       updatedAt: now,
       isPinned: true,
       colorIndex: 2,
+      imagePaths: const ['/tmp/sample.jpg'],
     );
 
     await noteStorage.saveNotes([note]);
@@ -43,11 +45,14 @@ void main() {
     expect(loadedNotes, hasLength(1));
     expect(loadedNotes.first.title, 'خرید روزانه');
     expect(loadedNotes.first.isPinned, isTrue);
+    expect(loadedNotes.first.imagePaths, ['/tmp/sample.jpg']);
 
     const settings = AppSettings(
       fontId: 'sahel',
       fontSizeId: 'large',
       appColorId: 'purple',
+      listBgId: 'warm_paper',
+      noteBgId: 'cream',
       confirmBeforeSave: true,
     );
     await settingsStorage.saveSettings(settings);
@@ -55,10 +60,12 @@ void main() {
     expect(loadedSettings.fontId, 'sahel');
     expect(loadedSettings.fontSizeId, 'large');
     expect(loadedSettings.appColorId, 'purple');
+    expect(loadedSettings.listBgId, 'warm_paper');
+    expect(loadedSettings.noteBgId, 'cream');
     expect(loadedSettings.confirmBeforeSave, isTrue);
   });
 
-  testWidgets('NotebookApp shows empty state and creates a note', (
+  testWidgets('NotebookApp shows splash then empty state and creates a note', (
     WidgetTester tester,
   ) async {
     final prefs = await SharedPreferences.getInstance();
@@ -66,8 +73,16 @@ void main() {
     final settingsStorage = SettingsStorage(prefs);
 
     await tester.pumpWidget(
-      NotebookApp(storage: noteStorage, settingsStorage: settingsStorage),
+      NotebookApp(
+        storage: noteStorage,
+        settingsStorage: settingsStorage,
+        splashDuration: const Duration(milliseconds: 50),
+      ),
     );
+
+    expect(find.text(AppStrings.appTagline), findsOneWidget);
+
+    await tester.pump(const Duration(milliseconds: 100));
     await tester.pumpAndSettle();
 
     expect(find.text(AppStrings.appName), findsOneWidget);
@@ -75,6 +90,9 @@ void main() {
 
     await tester.tap(find.byTooltip(AppStrings.newNoteTooltip));
     await tester.pumpAndSettle();
+
+    expect(find.text(AppStrings.voiceInputLabel), findsOneWidget);
+    expect(find.text(AppStrings.addImageLabel), findsOneWidget);
 
     await tester.enterText(
       find.widgetWithText(TextField, AppStrings.noteTitleHint),
@@ -96,7 +114,7 @@ void main() {
     expect(saved.first.title, 'یادداشت اول');
   });
 
-  testWidgets('SettingsScreen updates font and display preferences', (
+  testWidgets('SettingsScreen updates font and background preferences', (
     WidgetTester tester,
   ) async {
     final prefs = await SharedPreferences.getInstance();
@@ -104,7 +122,11 @@ void main() {
     final settingsStorage = SettingsStorage(prefs);
 
     await tester.pumpWidget(
-      NotebookApp(storage: noteStorage, settingsStorage: settingsStorage),
+      NotebookApp(
+        storage: noteStorage,
+        settingsStorage: settingsStorage,
+        splashDuration: Duration.zero,
+      ),
     );
     await tester.pumpAndSettle();
 
@@ -112,9 +134,8 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text(AppStrings.settingsTitle), findsOneWidget);
-    expect(find.text(AppStrings.fontSettingsSection), findsOneWidget);
-    expect(find.text(AppStrings.backgroundSettingsSection), findsOneWidget);
-    expect(find.text(AppStrings.displayAndSaveSection), findsOneWidget);
+    expect(find.text(AppStrings.listBackgroundColorTitle), findsOneWidget);
+    expect(find.text(AppStrings.noteBackgroundColorTitle), findsOneWidget);
 
     await tester.tap(find.text(AppStrings.fontFamilyTitle));
     await tester.pumpAndSettle();
@@ -125,7 +146,7 @@ void main() {
     expect(savedSettings.fontId, 'sahel');
   });
 
-  testWidgets('Search filters notes and delete can be undone', (
+  testWidgets('Search filters notes and delete from card can be undone', (
     WidgetTester tester,
   ) async {
     final prefs = await SharedPreferences.getInstance();
@@ -151,7 +172,11 @@ void main() {
     ]);
 
     await tester.pumpWidget(
-      NotebookApp(storage: noteStorage, settingsStorage: settingsStorage),
+      NotebookApp(
+        storage: noteStorage,
+        settingsStorage: settingsStorage,
+        splashDuration: Duration.zero,
+      ),
     );
     await tester.pumpAndSettle();
 
@@ -167,7 +192,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('لیست کتاب'), findsOneWidget);
 
-    await tester.longPress(find.text('کارهای امروز'));
+    // Tap the direct Delete button on the first card, confirm in custom dialog, then undo
+    await tester.tap(find.byTooltip(AppStrings.deleteAction).first);
     await tester.pumpAndSettle();
     await tester.tap(find.text(AppStrings.deleteAction));
     await tester.pumpAndSettle();

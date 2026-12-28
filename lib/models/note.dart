@@ -2,7 +2,8 @@ import 'package:flutter/material.dart';
 
 import '../core/constants/app_theme_presets.dart';
 
-/// Represents a single note in the notebook app.
+/// Represents a single note in the notebook app, including optional
+/// per-note card color and attached image file paths.
 class Note {
   const Note({
     required this.id,
@@ -12,6 +13,7 @@ class Note {
     required this.updatedAt,
     this.isPinned = false,
     this.colorIndex,
+    this.imagePaths = const [],
   });
 
   final String id;
@@ -22,8 +24,11 @@ class Note {
   final bool isPinned;
 
   /// Optional per-note override index into [AppThemePresets.noteBackgrounds].
-  /// When null, falls back to the global note background from settings.
+  /// When null, falls back to the global note/card background from settings.
   final int? colorIndex;
+
+  /// Local file paths of images attached to this note.
+  final List<String> imagePaths;
 
   Color resolveBackgroundColor({
     required Brightness brightness,
@@ -45,6 +50,8 @@ class Note {
     DateTime? updatedAt,
     bool? isPinned,
     int? colorIndex,
+    bool clearColorIndex = false,
+    List<String>? imagePaths,
   }) {
     return Note(
       id: id ?? this.id,
@@ -53,7 +60,8 @@ class Note {
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
       isPinned: isPinned ?? this.isPinned,
-      colorIndex: colorIndex ?? this.colorIndex,
+      colorIndex: clearColorIndex ? null : (colorIndex ?? this.colorIndex),
+      imagePaths: imagePaths ?? this.imagePaths,
     );
   }
 
@@ -66,10 +74,12 @@ class Note {
       'updatedAt': updatedAt.toIso8601String(),
       'isPinned': isPinned,
       'colorIndex': colorIndex,
+      'imagePaths': imagePaths,
     };
   }
 
   factory Note.fromJson(Map<String, dynamic> json) {
+    final rawImages = json['imagePaths'] as List<dynamic>?;
     return Note(
       id: json['id'] as String,
       title: (json['title'] as String?) ?? '',
@@ -78,6 +88,7 @@ class Note {
       updatedAt: DateTime.parse(json['updatedAt'] as String),
       isPinned: (json['isPinned'] as bool?) ?? false,
       colorIndex: json['colorIndex'] as int?,
+      imagePaths: rawImages?.map((e) => e.toString()).toList() ?? const [],
     );
   }
 }

@@ -5,6 +5,7 @@ import '../core/constants/app_theme_presets.dart';
 import '../models/app_settings.dart';
 import '../models/note.dart';
 import '../services/note_storage.dart';
+import '../widgets/app_dialogs.dart';
 import '../widgets/empty_notes_view.dart';
 import '../widgets/note_card.dart';
 import 'note_editor_screen.dart';
@@ -113,6 +114,13 @@ class _NotesHomeScreenState extends State<NotesHomeScreen> {
     );
   }
 
+  Future<void> _confirmAndDeleteFromList(Note note) async {
+    final confirmed = await AppConfirmDialog.showDeleteConfirmation(context);
+    if (confirmed && mounted) {
+      await _deleteNoteWithUndo(note);
+    }
+  }
+
   Future<void> _deleteNoteWithUndo(Note note) async {
     final updated = _notes.where((n) => n.id != note.id).toList();
     await _persistNotes(updated);
@@ -155,13 +163,15 @@ class _NotesHomeScreenState extends State<NotesHomeScreen> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final noteBgColor = AppThemePresets.noteBgById(
-      widget.settings.noteBgId,
+    final listBgColor = AppThemePresets.listBgById(
+      widget.settings.listBgId,
     ).resolve(theme.brightness);
     final filtered = _filteredNotes;
+    final pinned = filtered.where((n) => n.isPinned).toList();
+    final others = filtered.where((n) => !n.isPinned).toList();
 
     return Scaffold(
-      backgroundColor: noteBgColor,
+      backgroundColor: listBgColor,
       appBar: AppBar(
         title: _isSearching
             ? TextField(
@@ -206,31 +216,86 @@ class _NotesHomeScreenState extends State<NotesHomeScreen> {
           ? const Center(child: CircularProgressIndicator())
           : filtered.isEmpty
               ? EmptyNotesView(hasSearch: _searchQuery.trim().isNotEmpty)
-              : ListView.separated(
-                  padding: const EdgeInsets.only(bottom: 88),
-                  itemCount: filtered.length,
-                  separatorBuilder: (_, _) => Divider(
-                    height: 1,
-                    thickness: 1,
-                    color: theme.colorScheme.outlineVariant
-                        .withValues(alpha: 0.45),
+              : ListView(
+                  padding: const EdgeInsets.fromLTRB(
+                    AppThemePresets.pagePadding,
+                    14,
+                    AppThemePresets.pagePadding,
+                    88,
                   ),
-                  itemBuilder: (context, index) {
-                    final note = filtered[index];
-                    return NoteCard(
-                      note: note,
-                      settings: widget.settings,
-                      onTap: () => _openEditor(note),
-                      onTogglePin: () => _togglePin(note),
-                      onDelete: () => _deleteNoteWithUndo(note),
-                    );
-                  },
+                  children: [
+                    if (pinned.isNotEmpty) ...[
+                      _SectionHeader(
+                        title: AppStrings.pinnedSectionTitle,
+                        count: pinned.length,
+                      ),
+                      const SizedBox(height: 8),
+                      ..._buildCardList(pinned),
+                      const SizedBox(height: 16),
+                    ],
+                    if (others.isNotEmpty) ...[
+                      if (pinned.isNotEmpty) ...[
+                        _SectionHeader(
+                          title: AppStrings.otherNotesSectionTitle,
+                          count: others.length,
+                        ),
+                        const SizedBox(height: 8),
+                      ],
+                      ..._buildCardList(others),
+                    ],
+                  ],
                 ),
       floatingActionButton: FloatingActionButton(
         onPressed: () => _openEditor(),
         tooltip: AppStrings.newNoteTooltip,
         child: const Icon(Icons.add),
       ),
+    );
+  }
+
+  List<Widget> _buildCardList(List<Note> notes) {
+    return [
+      for (var i = 0; i < notes.length; i++) ...[
+        NoteCard(
+          note: notes[i],
+          settings: widget.settings,
+          onTap: () => _openEditor(notes[i]),
+          onTogglePin: () => _togglePin(notes[i]),
+          onDelete: () => _confirmAndDeleteFromList(notes[i]),
+        ),
+        if (i < notes.length - 1)
+          const SizedBox(height: AppThemePresets.cardSpacing),
+      ],
+    ];
+  }
+}
+
+class _SectionHeader extends StatelessWidget {
+  const _SectionHeader({required this.title, required this.count});
+
+  final String title;
+  final int count;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Row(
+      children: [
+        Text(
+          title,
+          style: theme.textTheme.labelLarge?.copyWith(
+            color: theme.colorScheme.primary,
+            fontWeight: FontWeight.bold,
+          ),
+        ),
+        const SizedBox(width: 6),
+        Text(
+          '($count)',
+          style: theme.textTheme.labelMedium?.copyWith(
+            color: theme.colorScheme.onSurfaceVariant,
+          ),
+        ),
+      ],
     );
   }
 }

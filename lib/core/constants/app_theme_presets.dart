@@ -113,6 +113,45 @@ abstract final class AppThemePresets {
     ),
   ];
 
+  static const List<NoteBgPreset> listBackgrounds = [
+    NoteBgPreset(
+      id: 'soft_gray',
+      label: 'خاکستری روشن',
+      lightColor: Color(0xFFF2F4F7),
+      darkColor: Color(0xFF121216),
+    ),
+    NoteBgPreset(
+      id: 'warm_paper',
+      label: 'کاغذی گرم',
+      lightColor: Color(0xFFF9F5EC),
+      darkColor: Color(0xFF1B1914),
+    ),
+    NoteBgPreset(
+      id: 'cool_blue',
+      label: 'آبی یخی',
+      lightColor: Color(0xFFEDF4FB),
+      darkColor: Color(0xFF111821),
+    ),
+    NoteBgPreset(
+      id: 'soft_mint',
+      label: 'سبز ملایم',
+      lightColor: Color(0xFFEEF7F1),
+      darkColor: Color(0xFF111C16),
+    ),
+    NoteBgPreset(
+      id: 'soft_rose',
+      label: 'صورتی روشن',
+      lightColor: Color(0xFFFDF0F4),
+      darkColor: Color(0xFF1E1318),
+    ),
+    NoteBgPreset(
+      id: 'pure_white',
+      label: 'سفید',
+      lightColor: Color(0xFFFFFFFF),
+      darkColor: Color(0xFF0E0E11),
+    ),
+  ];
+
   static const List<FontPreset> fonts = [
     FontPreset(id: 'vazirmatn', label: 'وزیرمتن', fontFamily: 'Vazirmatn'),
     FontPreset(id: 'sahel', label: 'ساحل', fontFamily: 'Sahel'),
@@ -132,6 +171,13 @@ abstract final class AppThemePresets {
     return appColors.firstWhere(
       (c) => c.id == id,
       orElse: () => appColors.first,
+    );
+  }
+
+  static NoteBgPreset listBgById(String id) {
+    return listBackgrounds.firstWhere(
+      (b) => b.id == id,
+      orElse: () => listBackgrounds.first,
     );
   }
 

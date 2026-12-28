@@ -7,6 +7,7 @@ class AppSettings {
     this.fontId = 'vazirmatn',
     this.fontSizeId = 'medium',
     this.appColorId = 'blue',
+    this.listBgId = 'soft_gray',
     this.noteBgId = 'white',
     this.confirmBeforeSave = false,
     this.showDateTime = true,
@@ -18,6 +19,7 @@ class AppSettings {
   final String fontId;
   final String fontSizeId;
   final String appColorId;
+  final String listBgId;
   final String noteBgId;
   final bool confirmBeforeSave;
   final bool showDateTime;
@@ -29,6 +31,7 @@ class AppSettings {
     String? fontId,
     String? fontSizeId,
     String? appColorId,
+    String? listBgId,
     String? noteBgId,
     bool? confirmBeforeSave,
     bool? showDateTime,
@@ -40,6 +43,7 @@ class AppSettings {
       fontId: fontId ?? this.fontId,
       fontSizeId: fontSizeId ?? this.fontSizeId,
       appColorId: appColorId ?? this.appColorId,
+      listBgId: listBgId ?? this.listBgId,
       noteBgId: noteBgId ?? this.noteBgId,
       confirmBeforeSave: confirmBeforeSave ?? this.confirmBeforeSave,
       showDateTime: showDateTime ?? this.showDateTime,
@@ -54,6 +58,7 @@ class AppSettings {
       'fontId': fontId,
       'fontSizeId': fontSizeId,
       'appColorId': appColorId,
+      'listBgId': listBgId,
       'noteBgId': noteBgId,
       'confirmBeforeSave': confirmBeforeSave,
       'showDateTime': showDateTime,
@@ -68,6 +73,7 @@ class AppSettings {
       fontId: (json['fontId'] as String?) ?? 'vazirmatn',
       fontSizeId: (json['fontSizeId'] as String?) ?? 'medium',
       appColorId: (json['appColorId'] as String?) ?? 'blue',
+      listBgId: (json['listBgId'] as String?) ?? 'soft_gray',
       noteBgId: (json['noteBgId'] as String?) ?? 'white',
       confirmBeforeSave: (json['confirmBeforeSave'] as bool?) ?? false,
       showDateTime: (json['showDateTime'] as bool?) ?? true,

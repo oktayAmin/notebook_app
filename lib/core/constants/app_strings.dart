@@ -2,6 +2,7 @@
 /// Changing a string here updates every screen and component that uses it.
 abstract final class AppStrings {
   static const String appName = 'فارسی نوت';
+  static const String appTagline = 'دفترچه یادداشت هوشمند و سریع';
 
   // Home screen
   static const String emptyNotesMessage = 'یادداشتی وارد نشده است';
@@ -44,6 +45,20 @@ abstract final class AppStrings {
   static const String deleteConfirmMessage =
       'آیا از حذف این یادداشت مطمئن هستید؟';
 
+  // Rich editor: Voice & Images
+  static const String voiceInputLabel = 'تایپ صوتی';
+  static const String voiceListeningLabel = 'در حال شنیدن... (بزنید تا متوقف شود)';
+  static const String voiceUnavailableMessage =
+      'تشخیص گفتار روی این دستگاه در دسترس نیست یا مجوز میکروفون داده نشده است.';
+  static const String addImageLabel = 'افزودن عکس';
+  static const String imageSourceTitle = 'انتخاب تصویر';
+  static const String pickFromGallery = 'انتخاب از گالری';
+  static const String takeFromCamera = 'گرفتن عکس با دوربین';
+  static const String cardColorLabel = 'رنگ کارت';
+  static const String insertChecklistLabel = 'چک‌لیست';
+  static const String insertTimestampLabel = 'زمان';
+  static const String imageCountSuffix = ' تصویر';
+
   // Settings screen
   static const String settingsTitle = 'تنظیمات';
   static const String fontSettingsSection = 'تنظیمات فونت';
@@ -51,8 +66,9 @@ abstract final class AppStrings {
   static const String fontSizeTitle = 'اندازه فونت';
 
   static const String backgroundSettingsSection = 'تنظیمات پس زمینه';
-  static const String appThemeColorTitle = 'پس زمینه برنامه';
-  static const String noteBackgroundColorTitle = 'پس زمینه متن';
+  static const String appThemeColorTitle = 'رنگ اکشن‌بار و استاتوس‌بار';
+  static const String listBackgroundColorTitle = 'پس زمینه لیست یادداشت‌ها';
+  static const String noteBackgroundColorTitle = 'رنگ کارت و پس زمینه متن';
 
   static const String displayAndSaveSection = 'تنظیمات نمایش و ذخیره متن';
   static const String confirmBeforeSaveTitle = 'پرسیدن قبل از ذخیره متن';

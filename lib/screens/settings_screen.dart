@@ -6,8 +6,8 @@ import '../models/app_settings.dart';
 import '../widgets/settings_dialogs.dart';
 import '../widgets/settings_section.dart';
 
-/// Settings screen for typography, theme colors, note background,
-/// and display/save behavior.
+/// Settings screen for typography, app theme color, list background,
+/// card/editor background, and display/save behavior.
 class SettingsScreen extends StatelessWidget {
   const SettingsScreen({
     super.key,
@@ -23,6 +23,7 @@ class SettingsScreen extends StatelessWidget {
       context: context,
       builder: (_) => RadioOptionDialog<String>(
         title: AppStrings.fontFamilyTitle,
+        icon: Icons.font_download_rounded,
         selectedValue: settings.fontId,
         options: AppThemePresets.fonts
             .map(
@@ -46,6 +47,7 @@ class SettingsScreen extends StatelessWidget {
       context: context,
       builder: (_) => RadioOptionDialog<String>(
         title: AppStrings.fontSizeTitle,
+        icon: Icons.format_size_rounded,
         selectedValue: settings.fontSizeId,
         options: AppThemePresets.fontSizes
             .map(
@@ -68,6 +70,7 @@ class SettingsScreen extends StatelessWidget {
       context: context,
       builder: (_) => ColorSwatchDialog<String>(
         title: AppStrings.appThemeColorTitle,
+        icon: Icons.color_lens_rounded,
         selectedValue: settings.appColorId,
         options: AppThemePresets.appColors
             .map(
@@ -86,12 +89,38 @@ class SettingsScreen extends StatelessWidget {
     }
   }
 
+  Future<void> _pickListBackground(BuildContext context) async {
+    final brightness = Theme.of(context).brightness;
+    final selected = await showDialog<String>(
+      context: context,
+      builder: (_) => ColorSwatchDialog<String>(
+        title: AppStrings.listBackgroundColorTitle,
+        icon: Icons.wallpaper_rounded,
+        selectedValue: settings.listBgId,
+        options: AppThemePresets.listBackgrounds
+            .map(
+              (bg) => ColorSwatchOption<String>(
+                value: bg.id,
+                label: bg.label,
+                color: bg.resolve(brightness),
+              ),
+            )
+            .toList(),
+      ),
+    );
+
+    if (selected != null && selected != settings.listBgId) {
+      onSettingsChanged(settings.copyWith(listBgId: selected));
+    }
+  }
+
   Future<void> _pickNoteBackground(BuildContext context) async {
     final brightness = Theme.of(context).brightness;
     final selected = await showDialog<String>(
       context: context,
       builder: (_) => ColorSwatchDialog<String>(
         title: AppStrings.noteBackgroundColorTitle,
+        icon: Icons.style_rounded,
         selectedValue: settings.noteBgId,
         options: AppThemePresets.noteBackgrounds
             .map(
@@ -116,6 +145,7 @@ class SettingsScreen extends StatelessWidget {
     final activeFont = AppThemePresets.fontById(settings.fontId);
     final activeFontSize = AppThemePresets.fontSizeById(settings.fontSizeId);
     final activeAppColor = AppThemePresets.colorById(settings.appColorId);
+    final activeListBg = AppThemePresets.listBgById(settings.listBgId);
     final activeNoteBg = AppThemePresets.noteBgById(settings.noteBgId);
 
     return Scaffold(
@@ -144,6 +174,12 @@ class SettingsScreen extends StatelessWidget {
             subtitle: activeAppColor.label,
             color: activeAppColor.color,
             onTap: () => _pickAppColor(context),
+          ),
+          SettingsColorTile(
+            title: AppStrings.listBackgroundColorTitle,
+            subtitle: activeListBg.label,
+            color: activeListBg.resolve(brightness),
+            onTap: () => _pickListBackground(context),
           ),
           SettingsColorTile(
             title: AppStrings.noteBackgroundColorTitle,
