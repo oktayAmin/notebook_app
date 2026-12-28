@@ -6,6 +6,7 @@ import '../core/constants/app_theme_presets.dart';
 import '../core/utils/jalali_date.dart';
 import '../models/app_settings.dart';
 import '../models/note.dart';
+import '../widgets/app_dialogs.dart';
 
 class NoteEditorResult {
   const NoteEditorResult({this.note, this.deleted = false});
@@ -115,32 +116,11 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
       return;
     }
 
-    final action = await showDialog<String>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text(AppStrings.saveConfirmTitle),
-        content: const Text(AppStrings.saveConfirmMessage),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop('cancel'),
-            child: const Text(AppStrings.cancelButton),
-          ),
-          TextButton(
-            onPressed: () => Navigator.of(context).pop('discard'),
-            child: const Text(AppStrings.discardButton),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(context).pop('save'),
-            child: const Text(AppStrings.saveButton),
-          ),
-        ],
-      ),
-    );
-
+    final choice = await AppConfirmDialog.showSaveConfirmation(context);
     if (!mounted) return;
-    if (action == 'save') {
+    if (choice == ConfirmDialogChoice.confirm) {
       _saveAndClose();
-    } else if (action == 'discard') {
+    } else if (choice == ConfirmDialogChoice.discard) {
       _discardAndClose();
     }
   }
@@ -159,29 +139,8 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
   }
 
   Future<void> _confirmDelete() async {
-    final shouldDelete = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text(AppStrings.deleteConfirmTitle),
-        content: const Text(AppStrings.deleteConfirmMessage),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(false),
-            child: const Text(AppStrings.cancelButton),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(context).pop(true),
-            style: FilledButton.styleFrom(
-              backgroundColor: Theme.of(context).colorScheme.error,
-              foregroundColor: Theme.of(context).colorScheme.onError,
-            ),
-            child: const Text(AppStrings.deleteAction),
-          ),
-        ],
-      ),
-    );
-
-    if (shouldDelete == true && mounted && !_hasPopped) {
+    final shouldDelete = await AppConfirmDialog.showDeleteConfirmation(context);
+    if (shouldDelete && mounted && !_hasPopped) {
       _hasPopped = true;
       Navigator.of(context).pop(const NoteEditorResult(deleted: true));
     }
@@ -219,49 +178,16 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
               tooltip: AppStrings.shareAction,
               onPressed: _shareNote,
             ),
+            if (_isEditing)
+              IconButton(
+                icon: const Icon(Icons.delete_outline),
+                tooltip: AppStrings.deleteAction,
+                onPressed: _confirmDelete,
+              ),
             IconButton(
               icon: const Icon(Icons.check),
               tooltip: AppStrings.saveTooltip,
               onPressed: _saveAndClose,
-            ),
-            PopupMenuButton<String>(
-              onSelected: (value) {
-                if (value == 'pin') {
-                  setState(() => _isPinned = !_isPinned);
-                } else if (value == 'delete') {
-                  _confirmDelete();
-                }
-              },
-              itemBuilder: (context) => [
-                PopupMenuItem(
-                  value: 'pin',
-                  child: Row(
-                    children: [
-                      Icon(
-                        _isPinned ? Icons.push_pin_outlined : Icons.push_pin,
-                        size: 18,
-                      ),
-                      const SizedBox(width: 8),
-                      Text(
-                        _isPinned
-                            ? AppStrings.unpinAction
-                            : AppStrings.pinAction,
-                      ),
-                    ],
-                  ),
-                ),
-                if (_isEditing)
-                  const PopupMenuItem(
-                    value: 'delete',
-                    child: Row(
-                      children: [
-                        Icon(Icons.delete_outline, size: 18),
-                        SizedBox(width: 8),
-                        Text(AppStrings.deleteAction),
-                      ],
-                    ),
-                  ),
-              ],
             ),
           ],
         ),

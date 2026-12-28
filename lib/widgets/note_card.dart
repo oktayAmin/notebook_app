@@ -4,6 +4,7 @@ import '../core/constants/app_strings.dart';
 import '../core/utils/jalali_date.dart';
 import '../models/app_settings.dart';
 import '../models/note.dart';
+import 'app_dialogs.dart';
 
 /// Clean full-width note row matching the reference design,
 /// driven by centralized [AppSettings].
@@ -24,40 +25,15 @@ class NoteCard extends StatelessWidget {
   final VoidCallback onDelete;
 
   Future<void> _showContextMenu(BuildContext context) async {
-    final action = await showModalBottomSheet<String>(
-      context: context,
-      builder: (context) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ListTile(
-              leading: Icon(
-                note.isPinned ? Icons.push_pin_outlined : Icons.push_pin,
-              ),
-              title: Text(
-                note.isPinned ? AppStrings.unpinAction : AppStrings.pinAction,
-              ),
-              onTap: () => Navigator.of(context).pop('pin'),
-            ),
-            ListTile(
-              leading: Icon(
-                Icons.delete_outline,
-                color: Theme.of(context).colorScheme.error,
-              ),
-              title: Text(
-                AppStrings.deleteAction,
-                style: TextStyle(color: Theme.of(context).colorScheme.error),
-              ),
-              onTap: () => Navigator.of(context).pop('delete'),
-            ),
-          ],
-        ),
-      ),
+    final action = await NoteActionsSheet.show(
+      context,
+      noteTitle: note.title,
+      isPinned: note.isPinned,
     );
 
-    if (action == 'pin') {
+    if (action == NoteQuickAction.pin) {
       onTogglePin();
-    } else if (action == 'delete') {
+    } else if (action == NoteQuickAction.delete) {
       onDelete();
     }
   }
