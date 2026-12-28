@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../core/constants/app_theme_presets.dart';
+
 /// Represents a single note in the notebook app.
 class Note {
   const Note({
@@ -9,7 +11,7 @@ class Note {
     required this.createdAt,
     required this.updatedAt,
     this.isPinned = false,
-    this.colorIndex = 0,
+    this.colorIndex,
   });
 
   final String id;
@@ -18,31 +20,21 @@ class Note {
   final DateTime createdAt;
   final DateTime updatedAt;
   final bool isPinned;
-  final int colorIndex;
 
-  /// Soft pastel palette for note cards (light mode) and subtle tinted variants.
-  static const List<Color> lightColors = [
-    Color(0xFFFFFFFF), // Default white
-    Color(0xFFFFF8E1), // Warm cream / amber
-    Color(0xFFE8F5E9), // Mint green
-    Color(0xFFE3F2FD), // Sky blue
-    Color(0xFFFCE4EC), // Soft rose
-    Color(0xFFF3E5F5), // Lavender
-  ];
+  /// Optional per-note override index into [AppThemePresets.noteBackgrounds].
+  /// When null, falls back to the global note background from settings.
+  final int? colorIndex;
 
-  static const List<Color> darkColors = [
-    Color(0xFF1E1E24), // Default dark
-    Color(0xFF332B1A), // Warm dark amber
-    Color(0xFF1B2E22), // Dark green
-    Color(0xFF1A2938), // Dark blue
-    Color(0xFF331C24), // Dark rose
-    Color(0xFF2B1E33), // Dark lavender
-  ];
-
-  Color cardColor(Brightness brightness) {
-    final palette = brightness == Brightness.dark ? darkColors : lightColors;
-    final safeIndex = colorIndex.clamp(0, palette.length - 1);
-    return palette[safeIndex];
+  Color resolveBackgroundColor({
+    required Brightness brightness,
+    required String defaultBgId,
+  }) {
+    final backgrounds = AppThemePresets.noteBackgrounds;
+    if (colorIndex != null) {
+      final safeIndex = colorIndex!.clamp(0, backgrounds.length - 1);
+      return backgrounds[safeIndex].resolve(brightness);
+    }
+    return AppThemePresets.noteBgById(defaultBgId).resolve(brightness);
   }
 
   Note copyWith({
@@ -85,7 +77,7 @@ class Note {
       createdAt: DateTime.parse(json['createdAt'] as String),
       updatedAt: DateTime.parse(json['updatedAt'] as String),
       isPinned: (json['isPinned'] as bool?) ?? false,
-      colorIndex: (json['colorIndex'] as int?) ?? 0,
+      colorIndex: json['colorIndex'] as int?,
     );
   }
 }

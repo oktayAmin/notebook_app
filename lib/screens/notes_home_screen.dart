@@ -1,20 +1,26 @@
 import 'package:flutter/material.dart';
 
+import '../core/constants/app_strings.dart';
+import '../core/constants/app_theme_presets.dart';
+import '../models/app_settings.dart';
 import '../models/note.dart';
 import '../services/note_storage.dart';
+import '../widgets/empty_notes_view.dart';
+import '../widgets/note_card.dart';
 import 'note_editor_screen.dart';
+import 'settings_screen.dart';
 
 class NotesHomeScreen extends StatefulWidget {
   const NotesHomeScreen({
     super.key,
     required this.storage,
-    required this.isDarkMode,
-    required this.onToggleTheme,
+    required this.settings,
+    required this.onSettingsChanged,
   });
 
   final NoteStorage storage;
-  final bool isDarkMode;
-  final VoidCallback onToggleTheme;
+  final AppSettings settings;
+  final ValueChanged<AppSettings> onSettingsChanged;
 
   @override
   State<NotesHomeScreen> createState() => _NotesHomeScreenState();
@@ -70,7 +76,10 @@ class _NotesHomeScreenState extends State<NotesHomeScreen> {
   Future<void> _openEditor([Note? existing]) async {
     final result = await Navigator.of(context).push<NoteEditorResult>(
       MaterialPageRoute(
-        builder: (_) => NoteEditorScreen(note: existing),
+        builder: (_) => NoteEditorScreen(
+          note: existing,
+          settings: widget.settings,
+        ),
       ),
     );
 
@@ -94,6 +103,17 @@ class _NotesHomeScreenState extends State<NotesHomeScreen> {
     }
   }
 
+  void _openSettings() {
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => SettingsScreen(
+          settings: widget.settings,
+          onSettingsChanged: widget.onSettingsChanged,
+        ),
+      ),
+    );
+  }
+
   Future<void> _deleteNoteWithUndo(Note note) async {
     final updated = _notes.where((n) => n.id != note.id).toList();
     await _persistNotes(updated);
@@ -102,9 +122,9 @@ class _NotesHomeScreenState extends State<NotesHomeScreen> {
     ScaffoldMessenger.of(context).clearSnackBars();
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: const Text('یادداشت حذف شد'),
+        content: const Text(AppStrings.noteDeletedMessage),
         action: SnackBarAction(
-          label: 'بازگردانی',
+          label: AppStrings.undoAction,
           onPressed: () {
             final restored = List<Note>.from(_notes)..add(note);
             _persistNotes(restored);
@@ -133,18 +153,6 @@ class _NotesHomeScreenState extends State<NotesHomeScreen> {
     }).toList();
   }
 
-  String _formatDate(DateTime date) {
-    final now = DateTime.now();
-    final isToday =
-        date.year == now.year && date.month == now.month && date.day == now.day;
-    final hour = date.hour.toString().padLeft(2, '0');
-    final minute = date.minute.toString().padLeft(2, '0');
-    if (isToday) {
-      return 'امروز $hour:$minute';
-    }
-    return '${date.year}/${date.month.toString().padLeft(2, '0')}/${date.day.toString().padLeft(2, '0')}';
-  }
-
   @override
   Widget build(BuildContext context) {
     final filtered = _filteredNotes;
@@ -157,17 +165,22 @@ class _NotesHomeScreenState extends State<NotesHomeScreen> {
             ? TextField(
                 controller: _searchController,
                 autofocus: true,
+                style: const TextStyle(color: Colors.white),
+                cursorColor: Colors.white,
                 decoration: const InputDecoration(
-                  hintText: 'جستجو در یادداشت‌ها...',
+                  hintText: AppStrings.searchHint,
+                  hintStyle: TextStyle(color: Colors.white70),
                   border: InputBorder.none,
                 ),
                 onChanged: (value) => setState(() => _searchQuery = value),
               )
-            : const Text('دفترچه یادداشت'),
+            : const Text(AppStrings.appName),
         actions: [
           IconButton(
             icon: Icon(_isSearching ? Icons.close : Icons.search),
-            tooltip: _isSearching ? 'بستن جستجو' : 'جستجو',
+            tooltip: _isSearching
+                ? AppStrings.closeSearchTooltip
+                : AppStrings.searchTooltip,
             onPressed: () {
               setState(() {
                 if (_isSearching) {
@@ -184,27 +197,32 @@ class _NotesHomeScreenState extends State<NotesHomeScreen> {
             icon: Icon(
               _isGridView ? Icons.view_list_outlined : Icons.grid_view_outlined,
             ),
-            tooltip: _isGridView ? 'نمایش لیستی' : 'نمایش شبکه‌ای',
             onPressed: () => setState(() => _isGridView = !_isGridView),
           ),
           IconButton(
-            icon: Icon(
-              widget.isDarkMode ? Icons.light_mode_outlined : Icons.dark_mode_outlined,
-            ),
-            tooltip: widget.isDarkMode ? 'تم روشن' : 'تم تیره',
-            onPressed: widget.onToggleTheme,
+            icon: const Icon(Icons.settings),
+            tooltip: AppStrings.settingsTooltip,
+            onPressed: _openSettings,
           ),
         ],
       ),
       body: _isLoading
           ? const Center(child: CircularProgressIndicator())
           : filtered.isEmpty
-              ? _EmptyState(hasSearch: _searchQuery.trim().isNotEmpty)
+              ? EmptyNotesView(hasSearch: _searchQuery.trim().isNotEmpty)
               : ListView(
-                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 88),
+                  padding: const EdgeInsets.fromLTRB(
+                    AppThemePresets.pagePadding,
+                    12,
+                    AppThemePresets.pagePadding,
+                    88,
+                  ),
                   children: [
                     if (pinned.isNotEmpty) ...[
-                      _SectionHeader(title: 'سنجاق‌شده‌ها', count: pinned.length),
+                      _SectionHeader(
+                        title: AppStrings.pinnedSectionTitle,
+                        count: pinned.length,
+                      ),
                       const SizedBox(height: 8),
                       _buildNotesContainer(pinned),
                       const SizedBox(height: 16),
@@ -212,7 +230,7 @@ class _NotesHomeScreenState extends State<NotesHomeScreen> {
                     if (others.isNotEmpty) ...[
                       if (pinned.isNotEmpty) ...[
                         _SectionHeader(
-                          title: 'سایر یادداشت‌ها',
+                          title: AppStrings.otherNotesSectionTitle,
                           count: others.length,
                         ),
                         const SizedBox(height: 8),
@@ -221,10 +239,10 @@ class _NotesHomeScreenState extends State<NotesHomeScreen> {
                     ],
                   ],
                 ),
-      floatingActionButton: FloatingActionButton.extended(
+      floatingActionButton: FloatingActionButton(
         onPressed: () => _openEditor(),
-        icon: const Icon(Icons.add),
-        label: const Text('یادداشت جدید'),
+        tooltip: AppStrings.newNoteTooltip,
+        child: const Icon(Icons.add),
       ),
     );
   }
@@ -241,9 +259,9 @@ class _NotesHomeScreenState extends State<NotesHomeScreen> {
           childAspectRatio: 0.95,
         ),
         itemCount: notes.length,
-        itemBuilder: (context, index) => _NoteCard(
+        itemBuilder: (context, index) => NoteCard(
           note: notes[index],
-          dateLabel: _formatDate(notes[index].updatedAt),
+          settings: widget.settings,
           isGrid: true,
           onTap: () => _openEditor(notes[index]),
           onTogglePin: () => _togglePin(notes[index]),
@@ -255,15 +273,16 @@ class _NotesHomeScreenState extends State<NotesHomeScreen> {
     return Column(
       children: [
         for (var i = 0; i < notes.length; i++) ...[
-          _NoteCard(
+          NoteCard(
             note: notes[i],
-            dateLabel: _formatDate(notes[i].updatedAt),
+            settings: widget.settings,
             isGrid: false,
             onTap: () => _openEditor(notes[i]),
             onTogglePin: () => _togglePin(notes[i]),
             onDelete: () => _deleteNoteWithUndo(notes[i]),
           ),
-          if (i < notes.length - 1) const SizedBox(height: 10),
+          if (i < notes.length - 1)
+            const SizedBox(height: AppThemePresets.cardSpacing),
         ],
       ],
     );
@@ -296,196 +315,6 @@ class _SectionHeader extends StatelessWidget {
           ),
         ),
       ],
-    );
-  }
-}
-
-class _NoteCard extends StatelessWidget {
-  const _NoteCard({
-    required this.note,
-    required this.dateLabel,
-    required this.isGrid,
-    required this.onTap,
-    required this.onTogglePin,
-    required this.onDelete,
-  });
-
-  final Note note;
-  final String dateLabel;
-  final bool isGrid;
-  final VoidCallback onTap;
-  final VoidCallback onTogglePin;
-  final VoidCallback onDelete;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final cardColor = note.cardColor(theme.brightness);
-
-    return Card(
-      color: cardColor,
-      elevation: 0,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(14),
-        side: BorderSide(
-          color: theme.colorScheme.outlineVariant.withValues(alpha: 0.6),
-        ),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.all(14),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: isGrid ? MainAxisSize.max : MainAxisSize.min,
-            children: [
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(
-                    child: Text(
-                      note.title.isEmpty ? 'بدون عنوان' : note.title,
-                      maxLines: isGrid ? 2 : 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.bold,
-                        color: note.title.isEmpty
-                            ? theme.colorScheme.onSurfaceVariant
-                            : null,
-                      ),
-                    ),
-                  ),
-                  PopupMenuButton<String>(
-                    padding: EdgeInsets.zero,
-                    iconSize: 20,
-                    onSelected: (value) {
-                      if (value == 'pin') {
-                        onTogglePin();
-                      } else if (value == 'delete') {
-                        onDelete();
-                      }
-                    },
-                    itemBuilder: (context) => [
-                      PopupMenuItem(
-                        value: 'pin',
-                        child: Row(
-                          children: [
-                            Icon(
-                              note.isPinned
-                                  ? Icons.push_pin_outlined
-                                  : Icons.push_pin,
-                              size: 18,
-                            ),
-                            const SizedBox(width: 8),
-                            Text(note.isPinned ? 'برداشتن سنجاق' : 'سنجاق کردن'),
-                          ],
-                        ),
-                      ),
-                      const PopupMenuItem(
-                        value: 'delete',
-                        child: Row(
-                          children: [
-                            Icon(Icons.delete_outline, size: 18),
-                            SizedBox(width: 8),
-                            Text('حذف'),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-              if (note.content.isNotEmpty) ...[
-                const SizedBox(height: 6),
-                if (isGrid)
-                  Expanded(
-                    child: Text(
-                      note.content,
-                      maxLines: 5,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.bodyMedium?.copyWith(
-                        color: theme.colorScheme.onSurfaceVariant,
-                      ),
-                    ),
-                  )
-                else
-                  Text(
-                    note.content,
-                    maxLines: 3,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.bodyMedium?.copyWith(
-                      color: theme.colorScheme.onSurfaceVariant,
-                    ),
-                  ),
-              ] else if (isGrid)
-                const Spacer(),
-              const SizedBox(height: 10),
-              Row(
-                children: [
-                  if (note.isPinned) ...[
-                    Icon(
-                      Icons.push_pin,
-                      size: 14,
-                      color: theme.colorScheme.primary,
-                    ),
-                    const SizedBox(width: 4),
-                  ],
-                  Text(
-                    dateLabel,
-                    style: theme.textTheme.labelSmall?.copyWith(
-                      color: theme.colorScheme.onSurfaceVariant,
-                    ),
-                  ),
-                ],
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _EmptyState extends StatelessWidget {
-  const _EmptyState({required this.hasSearch});
-
-  final bool hasSearch;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(32),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(
-              hasSearch ? Icons.search_off_rounded : Icons.note_alt_outlined,
-              size: 72,
-              color: theme.colorScheme.primary.withValues(alpha: 0.5),
-            ),
-            const SizedBox(height: 16),
-            Text(
-              hasSearch ? 'یادداشتی پیدا نشد' : 'هنوز یادداشتی ندارید',
-              style: theme.textTheme.titleLarge?.copyWith(
-                fontWeight: FontWeight.bold,
-              ),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              hasSearch
-                  ? 'عبارت دیگری را جستجو کنید.'
-                  : 'برای نوشتن اولین یادداشت، دکمه «یادداشت جدید» را بزنید.',
-              textAlign: TextAlign.center,
-              style: theme.textTheme.bodyMedium?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
-              ),
-            ),
-          ],
-        ),
-      ),
     );
   }
 }

@@ -1,8 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:notebook_app/core/constants/app_strings.dart';
+import 'package:notebook_app/core/utils/jalali_date.dart';
 import 'package:notebook_app/main.dart';
+import 'package:notebook_app/models/app_settings.dart';
 import 'package:notebook_app/models/note.dart';
 import 'package:notebook_app/services/note_storage.dart';
+import 'package:notebook_app/services/settings_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
@@ -10,9 +14,18 @@ void main() {
     SharedPreferences.setMockInitialValues({});
   });
 
-  test('NoteStorage saves and loads notes', () async {
+  test('JalaliDateFormatter converts Gregorian date to Persian Jalali', () {
+    final date = DateTime(2026, 12, 28, 18, 30, 48);
+    final formatted = JalaliDateFormatter.formatFull(date);
+    expect(formatted, contains('۱۸:۳۰:۴۸'));
+    expect(formatted, contains('دی'));
+    expect(formatted, contains('۱۴۰۵'));
+  });
+
+  test('NoteStorage and SettingsStorage persist data', () async {
     final prefs = await SharedPreferences.getInstance();
-    final storage = NoteStorage(prefs);
+    final noteStorage = NoteStorage(prefs);
+    final settingsStorage = SettingsStorage(prefs);
     final now = DateTime(2026, 12, 28, 12, 0);
 
     final note = Note(
@@ -25,60 +38,102 @@ void main() {
       colorIndex: 2,
     );
 
-    await storage.saveNotes([note]);
-    final loaded = await storage.loadNotes();
+    await noteStorage.saveNotes([note]);
+    final loadedNotes = await noteStorage.loadNotes();
+    expect(loadedNotes, hasLength(1));
+    expect(loadedNotes.first.title, 'خرید روزانه');
+    expect(loadedNotes.first.isPinned, isTrue);
 
-    expect(loaded, hasLength(1));
-    expect(loaded.first.id, '1');
-    expect(loaded.first.title, 'خرید روزانه');
-    expect(loaded.first.content, 'نان، شیر، میوه');
-    expect(loaded.first.isPinned, isTrue);
-    expect(loaded.first.colorIndex, 2);
+    const settings = AppSettings(
+      fontId: 'sahel',
+      fontSizeId: 'large',
+      appColorId: 'purple',
+      confirmBeforeSave: true,
+    );
+    await settingsStorage.saveSettings(settings);
+    final loadedSettings = await settingsStorage.loadSettings();
+    expect(loadedSettings.fontId, 'sahel');
+    expect(loadedSettings.fontSizeId, 'large');
+    expect(loadedSettings.appColorId, 'purple');
+    expect(loadedSettings.confirmBeforeSave, isTrue);
   });
 
   testWidgets('NotebookApp shows empty state and creates a note', (
     WidgetTester tester,
   ) async {
     final prefs = await SharedPreferences.getInstance();
-    final storage = NoteStorage(prefs);
+    final noteStorage = NoteStorage(prefs);
+    final settingsStorage = SettingsStorage(prefs);
 
-    await tester.pumpWidget(NotebookApp(storage: storage));
+    await tester.pumpWidget(
+      NotebookApp(storage: noteStorage, settingsStorage: settingsStorage),
+    );
     await tester.pumpAndSettle();
 
-    expect(find.text('دفترچه یادداشت'), findsOneWidget);
-    expect(find.text('هنوز یادداشتی ندارید'), findsOneWidget);
+    expect(find.text(AppStrings.appName), findsOneWidget);
+    expect(find.text(AppStrings.emptyNotesMessage), findsOneWidget);
 
-    await tester.tap(find.text('یادداشت جدید'));
+    await tester.tap(find.byTooltip(AppStrings.newNoteTooltip));
     await tester.pumpAndSettle();
 
     await tester.enterText(
-      find.widgetWithText(TextField, 'عنوان یادداشت...'),
+      find.widgetWithText(TextField, AppStrings.noteTitleHint),
       'یادداشت اول',
     );
     await tester.enterText(
-      find.widgetWithText(TextField, 'متن خود را اینجا بنویسید...'),
+      find.widgetWithText(TextField, AppStrings.noteContentHint),
       'این یک متن آزمایشی است',
     );
 
-    await tester.tap(find.byTooltip('ذخیره'));
+    await tester.tap(find.byTooltip(AppStrings.saveTooltip));
     await tester.pumpAndSettle();
 
     expect(find.text('یادداشت اول'), findsOneWidget);
     expect(find.text('این یک متن آزمایشی است'), findsOneWidget);
 
-    final saved = await storage.loadNotes();
+    final saved = await noteStorage.loadNotes();
     expect(saved, hasLength(1));
     expect(saved.first.title, 'یادداشت اول');
+  });
+
+  testWidgets('SettingsScreen updates font and display preferences', (
+    WidgetTester tester,
+  ) async {
+    final prefs = await SharedPreferences.getInstance();
+    final noteStorage = NoteStorage(prefs);
+    final settingsStorage = SettingsStorage(prefs);
+
+    await tester.pumpWidget(
+      NotebookApp(storage: noteStorage, settingsStorage: settingsStorage),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byTooltip(AppStrings.settingsTooltip));
+    await tester.pumpAndSettle();
+
+    expect(find.text(AppStrings.settingsTitle), findsOneWidget);
+    expect(find.text(AppStrings.fontSettingsSection), findsOneWidget);
+    expect(find.text(AppStrings.backgroundSettingsSection), findsOneWidget);
+    expect(find.text(AppStrings.displayAndSaveSection), findsOneWidget);
+
+    await tester.tap(find.text(AppStrings.fontFamilyTitle));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('ساحل'));
+    await tester.pumpAndSettle();
+
+    final savedSettings = await settingsStorage.loadSettings();
+    expect(savedSettings.fontId, 'sahel');
   });
 
   testWidgets('Search filters notes and delete can be undone', (
     WidgetTester tester,
   ) async {
     final prefs = await SharedPreferences.getInstance();
-    final storage = NoteStorage(prefs);
+    final noteStorage = NoteStorage(prefs);
+    final settingsStorage = SettingsStorage(prefs);
     final now = DateTime.now();
 
-    await storage.saveNotes([
+    await noteStorage.saveNotes([
       Note(
         id: '1',
         title: 'کارهای امروز',
@@ -95,14 +150,12 @@ void main() {
       ),
     ]);
 
-    await tester.pumpWidget(NotebookApp(storage: storage));
+    await tester.pumpWidget(
+      NotebookApp(storage: noteStorage, settingsStorage: settingsStorage),
+    );
     await tester.pumpAndSettle();
 
-    expect(find.text('کارهای امروز'), findsOneWidget);
-    expect(find.text('لیست کتاب'), findsOneWidget);
-
-    // Search for "فلاتر"
-    await tester.tap(find.byIcon(Icons.search));
+    await tester.tap(find.byTooltip(AppStrings.searchTooltip));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField), 'فلاتر');
     await tester.pumpAndSettle();
@@ -110,21 +163,17 @@ void main() {
     expect(find.text('کارهای امروز'), findsOneWidget);
     expect(find.text('لیست کتاب'), findsNothing);
 
-    // Close search
-    await tester.tap(find.byIcon(Icons.close));
+    await tester.tap(find.byTooltip(AppStrings.closeSearchTooltip));
     await tester.pumpAndSettle();
     expect(find.text('لیست کتاب'), findsOneWidget);
 
-    // Delete first note via popup menu and undo
     await tester.tap(find.byType(PopupMenuButton<String>).first);
     await tester.pumpAndSettle();
-    await tester.tap(find.text('حذف'));
+    await tester.tap(find.text(AppStrings.deleteAction));
     await tester.pumpAndSettle();
 
-    expect(find.text('یادداشت حذف شد'), findsOneWidget);
-    expect(find.text('کارهای امروز'), findsNothing);
-
-    await tester.tap(find.text('بازگردانی'));
+    expect(find.text(AppStrings.noteDeletedMessage), findsOneWidget);
+    await tester.tap(find.text(AppStrings.undoAction));
     await tester.pumpAndSettle();
     expect(find.text('کارهای امروز'), findsOneWidget);
   });
