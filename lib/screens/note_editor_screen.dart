@@ -10,8 +10,10 @@ import '../core/constants/app_theme_presets.dart';
 import '../core/utils/jalali_date.dart';
 import '../models/app_settings.dart';
 import '../models/note.dart';
+import '../models/note_block.dart';
 import '../widgets/app_buttons.dart';
 import '../widgets/app_dialogs.dart';
+import '../widgets/block_editor_item.dart';
 import '../widgets/settings_dialogs.dart';
 
 class NoteEditorResult {
@@ -37,10 +39,14 @@ class NoteEditorScreen extends StatefulWidget {
 
 class _NoteEditorScreenState extends State<NoteEditorScreen> {
   late final TextEditingController _titleController;
-  late final TextEditingController _contentController;
+  late final FocusNode _titleFocusNode;
   late bool _isPinned;
   int? _colorIndex;
-  late List<String> _imagePaths;
+  late List<NoteBlock> _blocks;
+  final Map<String, TextEditingController> _blockControllers = {};
+  final Map<String, FocusNode> _blockFocusNodes = {};
+  String? _focusedBlockId;
+  bool _titleFocused = false;
   bool _hasPopped = false;
 
   final ImagePicker _imagePicker = ImagePicker();
@@ -48,6 +54,7 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
   bool _speechAvailable = false;
   bool _isListening = false;
   String _textBeforeVoice = '';
+  TextEditingController? _voiceTargetController;
 
   bool get _isEditing => widget.note != null;
 
@@ -55,12 +62,34 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
   void initState() {
     super.initState();
     _titleController = TextEditingController(text: widget.note?.title ?? '');
-    _contentController = TextEditingController(
-      text: widget.note?.content ?? '',
-    );
+    _titleFocusNode = FocusNode();
     _isPinned = widget.note?.isPinned ?? false;
     _colorIndex = widget.note?.colorIndex;
-    _imagePaths = List<String>.from(widget.note?.imagePaths ?? const []);
+
+    final initialBlocks = widget.note?.effectiveBlocks ?? [];
+    if (initialBlocks.isEmpty) {
+      final firstId = _newId();
+      _blocks = [
+        NoteBlock(id: firstId, type: NoteBlockType.paragraph),
+      ];
+    } else {
+      _blocks = List<NoteBlock>.from(initialBlocks);
+    }
+
+    for (final b in _blocks) {
+      _ensureBlockControllers(b);
+    }
+    _voiceTargetController = _blockControllers[_blocks.first.id];
+  }
+
+  String _newId() => DateTime.now().microsecondsSinceEpoch.toString();
+
+  void _ensureBlockControllers(NoteBlock block) {
+    _blockControllers.putIfAbsent(
+      block.id,
+      () => TextEditingController(text: block.text),
+    );
+    _blockFocusNodes.putIfAbsent(block.id, () => FocusNode());
   }
 
   @override
@@ -69,37 +98,67 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
       _speechToText.stop();
     }
     _titleController.dispose();
-    _contentController.dispose();
+    _titleFocusNode.dispose();
+    for (final c in _blockControllers.values) {
+      c.dispose();
+    }
+    for (final f in _blockFocusNodes.values) {
+      f.dispose();
+    }
     super.dispose();
+  }
+
+  List<NoteBlock> _syncedBlocks() {
+    return _blocks.map((b) {
+      final c = _blockControllers[b.id];
+      return c != null ? b.copyWith(text: c.text) : b;
+    }).toList();
   }
 
   bool get _hasChanges {
     final title = _titleController.text.trim();
-    final content = _contentController.text.trim();
+    final synced = _syncedBlocks();
+    final hasNonEmptyBlock = synced.any(
+      (b) =>
+          b.text.trim().isNotEmpty ||
+          b.type == NoteBlockType.image ||
+          b.type == NoteBlockType.divider ||
+          b.isChecked,
+    );
+
     if (!_isEditing) {
-      return title.isNotEmpty || content.isNotEmpty || _imagePaths.isNotEmpty;
+      return title.isNotEmpty || hasNonEmptyBlock;
     }
+
     final original = widget.note!;
-    return original.title != title ||
-        original.content != content ||
+    final origBlocks = original.effectiveBlocks;
+    if (original.title != title ||
         original.isPinned != _isPinned ||
         original.colorIndex != _colorIndex ||
-        !_listEquals(original.imagePaths, _imagePaths);
-  }
-
-  bool _listEquals(List<String> a, List<String> b) {
-    if (a.length != b.length) return false;
-    for (var i = 0; i < a.length; i++) {
-      if (a[i] != b[i]) return false;
+        origBlocks.length != synced.length) {
+      return true;
     }
-    return true;
+    for (var i = 0; i < synced.length; i++) {
+      if (synced[i].type != origBlocks[i].type ||
+          synced[i].text != origBlocks[i].text ||
+          synced[i].isChecked != origBlocks[i].isChecked ||
+          synced[i].imagePath != origBlocks[i].imagePath) {
+        return true;
+      }
+    }
+    return false;
   }
 
   Note? _buildUpdatedNote() {
     final title = _titleController.text.trim();
-    final content = _contentController.text.trim();
+    final synced = _syncedBlocks().where((b) {
+      if (b.type == NoteBlockType.image || b.type == NoteBlockType.divider) {
+        return true;
+      }
+      return b.text.trim().isNotEmpty;
+    }).toList();
 
-    if (title.isEmpty && content.isEmpty && _imagePaths.isEmpty) {
+    if (title.isEmpty && synced.isEmpty) {
       return null;
     }
 
@@ -108,24 +167,22 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
       final original = widget.note!;
       return original.copyWith(
         title: title,
-        content: content,
         isPinned: _isPinned,
         colorIndex: _colorIndex,
         clearColorIndex: _colorIndex == null,
-        imagePaths: _imagePaths,
+        blocks: synced,
         updatedAt: _hasChanges ? now : original.updatedAt,
       );
     }
 
     return Note(
-      id: now.microsecondsSinceEpoch.toString(),
+      id: _newId(),
       title: title,
-      content: content,
       createdAt: now,
       updatedAt: now,
       isPinned: _isPinned,
       colorIndex: _colorIndex,
-      imagePaths: _imagePaths,
+      blocks: synced,
     );
   }
 
@@ -160,16 +217,11 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
   }
 
   Future<void> _shareNote() async {
-    final title = _titleController.text.trim();
-    final content = _contentController.text.trim();
-    if (title.isEmpty && content.isEmpty) return;
-
-    final shareText = [
-      if (title.isNotEmpty) title,
-      if (content.isNotEmpty) content,
-    ].join('\n\n');
-
-    await SharePlus.instance.share(ShareParams(text: shareText));
+    final draft = _buildUpdatedNote();
+    if (draft == null) return;
+    final text = draft.toShareableText();
+    if (text.isEmpty) return;
+    await SharePlus.instance.share(ShareParams(text: text));
   }
 
   Future<void> _confirmDelete() async {
@@ -178,6 +230,23 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
       _hasPopped = true;
       Navigator.of(context).pop(const NoteEditorResult(deleted: true));
     }
+  }
+
+  TextEditingController _resolveVoiceTarget() {
+    if (_titleFocused) return _titleController;
+    if (_focusedBlockId != null && _blockControllers.containsKey(_focusedBlockId)) {
+      return _blockControllers[_focusedBlockId]!;
+    }
+    if (_voiceTargetController != null) return _voiceTargetController!;
+    if (_blocks.isNotEmpty) {
+      final firstText = _blocks.firstWhere(
+        (b) => b.type != NoteBlockType.divider,
+        orElse: () => _blocks.first,
+      );
+      final controller = _blockControllers[firstText.id];
+      if (controller != null) return controller;
+    }
+    return _titleController;
   }
 
   Future<void> _toggleVoiceInput() async {
@@ -214,7 +283,10 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
       return;
     }
 
-    _textBeforeVoice = _contentController.text;
+    final target = _resolveVoiceTarget();
+    _voiceTargetController = target;
+    _textBeforeVoice = target.text;
+
     final locales = await _speechToText.locales();
     final persianLocale = locales
         .where((l) => l.localeId.toLowerCase().startsWith('fa'))
@@ -232,12 +304,13 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
         final spoken = result.recognizedWords.trim();
         if (spoken.isEmpty) return;
 
+        final activeTarget = _voiceTargetController ?? target;
         final separator =
             _textBeforeVoice.isEmpty || _textBeforeVoice.endsWith('\n')
                 ? ''
                 : ' ';
         final combined = '$_textBeforeVoice$separator$spoken';
-        _contentController.value = TextEditingValue(
+        activeTarget.value = TextEditingValue(
           text: combined,
           selection: TextSelection.collapsed(offset: combined.length),
         );
@@ -245,7 +318,35 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
     );
   }
 
-  Future<void> _pickImage() async {
+  void _addBlock(NoteBlockType type, {String? imagePath, String text = ''}) {
+    final newBlock = NoteBlock(
+      id: '${_newId()}_${_blocks.length}',
+      type: type,
+      text: text,
+      imagePath: imagePath,
+    );
+    _ensureBlockControllers(newBlock);
+
+    final insertIndex = _focusedBlockId != null
+        ? (_blocks.indexWhere((b) => b.id == _focusedBlockId) + 1)
+            .clamp(0, _blocks.length)
+        : _blocks.length;
+
+    setState(() {
+      _blocks.insert(insertIndex, newBlock);
+      _focusedBlockId = newBlock.id;
+      _titleFocused = false;
+      _voiceTargetController = _blockControllers[newBlock.id];
+    });
+
+    if (type != NoteBlockType.divider && type != NoteBlockType.image) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _blockFocusNodes[newBlock.id]?.requestFocus();
+      });
+    }
+  }
+
+  Future<void> _pickImageBlock() async {
     final sourceChoice = await ImageSourceDialog.show(context);
     if (sourceChoice == null) return;
 
@@ -257,22 +358,107 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
     );
 
     if (picked != null && mounted) {
-      setState(() {
-        _imagePaths = [..._imagePaths, picked.path];
-      });
+      _addBlock(NoteBlockType.image, imagePath: picked.path);
     }
   }
 
-  void _insertAtCursor(String snippet) {
-    final text = _contentController.text;
-    final selection = _contentController.selection;
+  Future<void> _showAddBlockSheet() async {
+    final selected = await showDialog<NoteBlockType>(
+      context: context,
+      builder: (_) => AppDialogShell(
+        title: AppStrings.addBlockLabel,
+        icon: Icons.widgets_rounded,
+        content: Wrap(
+          spacing: 10,
+          runSpacing: 10,
+          children: [
+            AppActionChipButton(
+              icon: Icons.notes_rounded,
+              label: AppStrings.blockParagraph,
+              onTap: () => Navigator.of(context).pop(NoteBlockType.paragraph),
+            ),
+            AppActionChipButton(
+              icon: Icons.title_rounded,
+              label: AppStrings.blockHeading,
+              onTap: () => Navigator.of(context).pop(NoteBlockType.heading),
+            ),
+            AppActionChipButton(
+              icon: Icons.checklist_rounded,
+              label: AppStrings.blockChecklist,
+              onTap: () => Navigator.of(context).pop(NoteBlockType.checklist),
+            ),
+            AppActionChipButton(
+              icon: Icons.add_photo_alternate_rounded,
+              label: AppStrings.blockImage,
+              onTap: () => Navigator.of(context).pop(NoteBlockType.image),
+            ),
+            AppActionChipButton(
+              icon: Icons.format_quote_rounded,
+              label: AppStrings.blockQuote,
+              onTap: () => Navigator.of(context).pop(NoteBlockType.quote),
+            ),
+            AppActionChipButton(
+              icon: Icons.horizontal_rule_rounded,
+              label: AppStrings.blockDivider,
+              onTap: () => Navigator.of(context).pop(NoteBlockType.divider),
+            ),
+          ],
+        ),
+        actions: [
+          AppButton(
+            label: AppStrings.cancelButton,
+            variant: AppButtonVariant.ghost,
+            compact: true,
+            onPressed: () => Navigator.of(context).pop(),
+          ),
+        ],
+      ),
+    );
+
+    if (selected == null || !mounted) return;
+    if (selected == NoteBlockType.image) {
+      await _pickImageBlock();
+    } else {
+      _addBlock(selected);
+    }
+  }
+
+  void _insertTimestamp() {
+    final stamp = JalaliDateFormatter.formatFull(DateTime.now());
+    final target = _resolveVoiceTarget();
+    final text = target.text;
+    final selection = target.selection;
     final start = selection.isValid ? selection.start : text.length;
     final end = selection.isValid ? selection.end : text.length;
-    final updated = text.replaceRange(start, end, snippet);
-    _contentController.value = TextEditingValue(
+    final updated = text.replaceRange(start, end, '$stamp ');
+    target.value = TextEditingValue(
       text: updated,
-      selection: TextSelection.collapsed(offset: start + snippet.length),
+      selection: TextSelection.collapsed(offset: start + stamp.length + 1),
     );
+  }
+
+  void _moveBlock(int index, int delta) {
+    final target = index + delta;
+    if (target < 0 || target >= _blocks.length) return;
+    setState(() {
+      final item = _blocks.removeAt(index);
+      _blocks.insert(target, item);
+    });
+  }
+
+  void _removeBlock(int index) {
+    final removed = _blocks[index];
+    setState(() {
+      _blocks.removeAt(index);
+      if (_focusedBlockId == removed.id) {
+        _focusedBlockId = null;
+      }
+      if (_blocks.isEmpty) {
+        final fallback = NoteBlock(id: _newId(), type: NoteBlockType.paragraph);
+        _ensureBlockControllers(fallback);
+        _blocks.add(fallback);
+      }
+    });
   }
 
   Future<void> _pickCardColor() async {
@@ -338,7 +524,6 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
     final backgroundColor = Note(
       id: '',
       title: '',
-      content: '',
       createdAt: DateTime.now(),
       updatedAt: DateTime.now(),
       colorIndex: _colorIndex,
@@ -385,6 +570,14 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
             ),
           ],
         ),
+        floatingActionButton: FloatingActionButton(
+          onPressed: _toggleVoiceInput,
+          tooltip: AppStrings.voiceInputLabel,
+          backgroundColor:
+              _isListening ? theme.colorScheme.error : theme.colorScheme.primary,
+          child: Icon(_isListening ? Icons.stop_rounded : Icons.mic_rounded),
+        ),
+        floatingActionButtonLocation: FloatingActionButtonLocation.endFloat,
         body: SafeArea(
           child: Column(
             children: [
@@ -395,21 +588,21 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
                     horizontal: 16,
                     vertical: 10,
                   ),
-                  color: theme.colorScheme.primary.withValues(alpha: 0.12),
+                  color: theme.colorScheme.error.withValues(alpha: 0.12),
                   child: InkWell(
                     onTap: _toggleVoiceInput,
                     child: Row(
                       children: [
                         Icon(
                           Icons.graphic_eq_rounded,
-                          color: theme.colorScheme.primary,
+                          color: theme.colorScheme.error,
                         ),
                         const SizedBox(width: 10),
                         Expanded(
                           child: Text(
                             AppStrings.voiceListeningLabel,
                             style: theme.textTheme.labelLarge?.copyWith(
-                              color: theme.colorScheme.primary,
+                              color: theme.colorScheme.error,
                               fontWeight: FontWeight.bold,
                             ),
                           ),
@@ -423,42 +616,50 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
                   ),
                 ),
               Expanded(
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 14, 20, 8),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Text(
-                            AppStrings.noteTitleLabel,
-                            style: theme.textTheme.labelMedium?.copyWith(
-                              color: theme.colorScheme.primary,
-                              fontWeight: FontWeight.bold,
-                            ),
+                child: ListView(
+                  padding: const EdgeInsets.fromLTRB(16, 14, 16, 90),
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text(
+                          AppStrings.noteTitleLabel,
+                          style: theme.textTheme.labelMedium?.copyWith(
+                            color: theme.colorScheme.primary,
+                            fontWeight: FontWeight.bold,
                           ),
-                          if (widget.settings.showTitleCharCount)
-                            ValueListenableBuilder<TextEditingValue>(
-                              valueListenable: _titleController,
-                              builder: (context, value, _) {
-                                final count =
-                                    JalaliDateFormatter.toPersianDigits(
-                                  value.text.length.toString(),
-                                );
-                                return Text(
-                                  '${AppStrings.titleCharCountPrefix}$count',
-                                  style: theme.textTheme.labelSmall?.copyWith(
-                                    color: theme.colorScheme.onSurfaceVariant,
-                                  ),
-                                );
-                              },
-                            ),
-                        ],
-                      ),
-                      TextField(
+                        ),
+                        if (widget.settings.showTitleCharCount)
+                          ValueListenableBuilder<TextEditingValue>(
+                            valueListenable: _titleController,
+                            builder: (context, value, _) {
+                              final count = JalaliDateFormatter.toPersianDigits(
+                                value.text.length.toString(),
+                              );
+                              return Text(
+                                '${AppStrings.titleCharCountPrefix}$count',
+                                style: theme.textTheme.labelSmall?.copyWith(
+                                  color: theme.colorScheme.onSurfaceVariant,
+                                ),
+                              );
+                            },
+                          ),
+                      ],
+                    ),
+                    Focus(
+                      onFocusChange: (hasFocus) {
+                        if (hasFocus) {
+                          setState(() {
+                            _titleFocused = true;
+                            _focusedBlockId = null;
+                            _voiceTargetController = _titleController;
+                          });
+                        }
+                      },
+                      child: TextField(
                         controller: _titleController,
-                        style: theme.textTheme.titleMedium?.copyWith(
+                        focusNode: _titleFocusNode,
+                        style: theme.textTheme.titleLarge?.copyWith(
                           fontWeight: FontWeight.bold,
                         ),
                         decoration: const InputDecoration(
@@ -470,113 +671,59 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
                         textInputAction: TextInputAction.next,
                         maxLines: 2,
                       ),
-                      Divider(
-                        height: 16,
-                        thickness: 1,
-                        color: theme.colorScheme.outlineVariant
-                            .withValues(alpha: 0.5),
+                    ),
+                    Divider(
+                      height: 16,
+                      thickness: 1,
+                      color: theme.colorScheme.outlineVariant
+                          .withValues(alpha: 0.5),
+                    ),
+                    const SizedBox(height: 4),
+                    for (var i = 0; i < _blocks.length; i++)
+                      BlockEditorItem(
+                        key: ValueKey(_blocks[i].id),
+                        block: _blocks[i],
+                        controller: _blockControllers[_blocks[i].id]!,
+                        focusNode: _blockFocusNodes[_blocks[i].id]!,
+                        isFocused: _focusedBlockId == _blocks[i].id,
+                        canMoveUp: i > 0,
+                        canMoveDown: i < _blocks.length - 1,
+                        onFocusChanged: (hasFocus) {
+                          if (hasFocus) {
+                            setState(() {
+                              _titleFocused = false;
+                              _focusedBlockId = _blocks[i].id;
+                              _voiceTargetController =
+                                  _blockControllers[_blocks[i].id];
+                            });
+                          }
+                        },
+                        onChanged: (text) {
+                          _blocks[i] = _blocks[i].copyWith(text: text);
+                        },
+                        onToggleCheck: (checked) {
+                          setState(() {
+                            _blocks[i] = _blocks[i].copyWith(isChecked: checked);
+                          });
+                        },
+                        onChecklistSubmitted: () =>
+                            _addBlock(NoteBlockType.checklist),
+                        onMoveUp: () => _moveBlock(i, -1),
+                        onMoveDown: () => _moveBlock(i, 1),
+                        onDelete: () => _removeBlock(i),
+                        onImageTap: _blocks[i].imagePath != null
+                            ? () => _previewImage(_blocks[i].imagePath!)
+                            : null,
                       ),
-                      if (_imagePaths.isNotEmpty) ...[
-                        SizedBox(
-                          height: 92,
-                          child: ListView.separated(
-                            scrollDirection: Axis.horizontal,
-                            itemCount: _imagePaths.length,
-                            separatorBuilder: (_, _) =>
-                                const SizedBox(width: 10),
-                            itemBuilder: (context, index) {
-                              final path = _imagePaths[index];
-                              final file = File(path);
-                              return Stack(
-                                children: [
-                                  GestureDetector(
-                                    onTap: () => _previewImage(path),
-                                    child: ClipRRect(
-                                      borderRadius: BorderRadius.circular(14),
-                                      child: file.existsSync()
-                                          ? Image.file(
-                                              file,
-                                              width: 92,
-                                              height: 92,
-                                              fit: BoxFit.cover,
-                                            )
-                                          : Container(
-                                              width: 92,
-                                              height: 92,
-                                              color: theme.colorScheme
-                                                  .surfaceContainerHighest,
-                                              child: const Icon(
-                                                Icons.broken_image_outlined,
-                                              ),
-                                            ),
-                                    ),
-                                  ),
-                                  Positioned(
-                                    top: 4,
-                                    left: 4,
-                                    child: GestureDetector(
-                                      onTap: () {
-                                        setState(() {
-                                          _imagePaths.removeAt(index);
-                                        });
-                                      },
-                                      child: Container(
-                                        padding: const EdgeInsets.all(3),
-                                        decoration: const BoxDecoration(
-                                          color: Colors.black54,
-                                          shape: BoxShape.circle,
-                                        ),
-                                        child: const Icon(
-                                          Icons.close,
-                                          size: 14,
-                                          color: Colors.white,
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              );
-                            },
-                          ),
-                        ),
-                        const SizedBox(height: 10),
-                      ],
-                      Text(
-                        AppStrings.noteContentLabel,
-                        style: theme.textTheme.labelMedium?.copyWith(
-                          color: theme.colorScheme.primary,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      Expanded(
-                        child: TextField(
-                          controller: _contentController,
-                          style: theme.textTheme.bodyLarge?.copyWith(
-                            height: 1.75,
-                          ),
-                          decoration: const InputDecoration(
-                            hintText: AppStrings.noteContentHint,
-                            border: InputBorder.none,
-                          ),
-                          maxLines: null,
-                          expands: true,
-                          textAlignVertical: TextAlignVertical.top,
-                        ),
-                      ),
-                    ],
-                  ),
+                  ],
                 ),
               ),
-              _EditorRichToolbar(
-                isListening: _isListening,
+              _GutenbergToolbar(
                 isPinned: _isPinned,
-                onVoiceTap: _toggleVoiceInput,
-                onImageTap: _pickImage,
-                onChecklistTap: () => _insertAtCursor('\n☐ '),
-                onTimestampTap: () => _insertAtCursor(
-                  '${JalaliDateFormatter.formatFull(DateTime.now())}\n',
-                ),
+                onAddBlockTap: _showAddBlockSheet,
+                onChecklistTap: () => _addBlock(NoteBlockType.checklist),
+                onImageTap: _pickImageBlock,
+                onTimestampTap: _insertTimestamp,
                 onColorTap: _pickCardColor,
                 onPinTap: () => setState(() => _isPinned = !_isPinned),
               ),
@@ -588,23 +735,21 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
   }
 }
 
-class _EditorRichToolbar extends StatelessWidget {
-  const _EditorRichToolbar({
-    required this.isListening,
+class _GutenbergToolbar extends StatelessWidget {
+  const _GutenbergToolbar({
     required this.isPinned,
-    required this.onVoiceTap,
-    required this.onImageTap,
+    required this.onAddBlockTap,
     required this.onChecklistTap,
+    required this.onImageTap,
     required this.onTimestampTap,
     required this.onColorTap,
     required this.onPinTap,
   });
 
-  final bool isListening;
   final bool isPinned;
-  final VoidCallback onVoiceTap;
-  final VoidCallback onImageTap;
+  final VoidCallback onAddBlockTap;
   final VoidCallback onChecklistTap;
+  final VoidCallback onImageTap;
   final VoidCallback onTimestampTap;
   final VoidCallback onColorTap;
   final VoidCallback onPinTap;
@@ -615,7 +760,7 @@ class _EditorRichToolbar extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       decoration: BoxDecoration(
-        color: theme.colorScheme.surface.withValues(alpha: 0.9),
+        color: theme.colorScheme.surface.withValues(alpha: 0.94),
         border: Border(
           top: BorderSide(
             color: theme.colorScheme.outlineVariant.withValues(alpha: 0.5),
@@ -627,22 +772,22 @@ class _EditorRichToolbar extends StatelessWidget {
         child: Row(
           children: [
             AppActionChipButton(
-              icon: isListening ? Icons.mic_off_rounded : Icons.mic_rounded,
-              label: AppStrings.voiceInputLabel,
-              isActive: isListening,
-              onTap: onVoiceTap,
+              icon: Icons.add_box_rounded,
+              label: AppStrings.addBlockLabel,
+              isActive: true,
+              onTap: onAddBlockTap,
+            ),
+            const SizedBox(width: 8),
+            AppActionChipButton(
+              icon: Icons.checklist_rounded,
+              label: AppStrings.blockChecklist,
+              onTap: onChecklistTap,
             ),
             const SizedBox(width: 8),
             AppActionChipButton(
               icon: Icons.add_photo_alternate_rounded,
               label: AppStrings.addImageLabel,
               onTap: onImageTap,
-            ),
-            const SizedBox(width: 8),
-            AppActionChipButton(
-              icon: Icons.checklist_rounded,
-              label: AppStrings.insertChecklistLabel,
-              onTap: onChecklistTap,
             ),
             const SizedBox(width: 8),
             AppActionChipButton(

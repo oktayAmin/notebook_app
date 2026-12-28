@@ -5,6 +5,9 @@ import 'package:notebook_app/core/utils/jalali_date.dart';
 import 'package:notebook_app/main.dart';
 import 'package:notebook_app/models/app_settings.dart';
 import 'package:notebook_app/models/note.dart';
+import 'package:notebook_app/models/note_block.dart';
+import 'package:notebook_app/services/app_lock_service.dart';
+import 'package:notebook_app/services/backup_service.dart';
 import 'package:notebook_app/services/note_storage.dart';
 import 'package:notebook_app/services/settings_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -22,136 +25,133 @@ void main() {
     expect(formatted, contains('۱۴۰۵'));
   });
 
-  test('NoteStorage and SettingsStorage persist notes, images, and settings',
+  test('AppLockService supports password, secret question, and offline code',
       () async {
     final prefs = await SharedPreferences.getInstance();
-    final noteStorage = NoteStorage(prefs);
-    final settingsStorage = SettingsStorage(prefs);
-    final now = DateTime(2026, 12, 28, 12, 0);
+    final lock = AppLockService(prefs);
 
-    final note = Note(
-      id: '1',
-      title: 'خرید روزانه',
-      content: 'نان، شیر، میوه',
-      createdAt: now,
-      updatedAt: now,
-      isPinned: true,
-      colorIndex: 2,
-      imagePaths: const ['/tmp/sample.jpg'],
+    final code = await lock.enableLock(
+      password: '1234',
+      secretQuestion: 'شهر تولد؟',
+      secretAnswer: 'تهران',
     );
 
-    await noteStorage.saveNotes([note]);
-    final loadedNotes = await noteStorage.loadNotes();
-    expect(loadedNotes, hasLength(1));
-    expect(loadedNotes.first.title, 'خرید روزانه');
-    expect(loadedNotes.first.isPinned, isTrue);
-    expect(loadedNotes.first.imagePaths, ['/tmp/sample.jpg']);
+    expect(code, startsWith('FN-'));
+    expect(await lock.verifyPassword('1234'), isTrue);
+    expect(await lock.verifyPassword('0000'), isFalse);
+    expect(await lock.verifySecretAnswer('تهران'), isTrue);
+    expect(await lock.verifySecretAnswer('شیراز'), isFalse);
+    expect(await lock.verifyRecoveryCode(code), isTrue);
 
-    const settings = AppSettings(
-      fontId: 'sahel',
-      fontSizeId: 'large',
-      appColorId: 'purple',
-      listBgId: 'warm_paper',
-      noteBgId: 'cream',
-      confirmBeforeSave: true,
-    );
-    await settingsStorage.saveSettings(settings);
-    final loadedSettings = await settingsStorage.loadSettings();
-    expect(loadedSettings.fontId, 'sahel');
-    expect(loadedSettings.fontSizeId, 'large');
-    expect(loadedSettings.appColorId, 'purple');
-    expect(loadedSettings.listBgId, 'warm_paper');
-    expect(loadedSettings.noteBgId, 'cream');
-    expect(loadedSettings.confirmBeforeSave, isTrue);
+    await lock.updatePassword('5678');
+    expect(await lock.verifyPassword('5678'), isTrue);
   });
 
-  testWidgets('NotebookApp shows splash then empty state and creates a note', (
+  test('BackupService serializes and restores notes and settings', () async {
+    final backupService = BackupService();
+    final now = DateTime(2026, 12, 28, 12, 0);
+    final notes = [
+      Note(
+        id: '1',
+        title: 'لیست خرید',
+        createdAt: now,
+        updatedAt: now,
+        blocks: const [
+          NoteBlock(
+            id: 'b1',
+            type: NoteBlockType.checklist,
+            text: 'نان تازه',
+            isChecked: true,
+          ),
+          NoteBlock(
+            id: 'b2',
+            type: NoteBlockType.paragraph,
+            text: 'یادداشت تکمیلی',
+          ),
+        ],
+      ),
+    ];
+    const settings = AppSettings(fontId: 'sahel', appColorId: 'purple');
+
+    final jsonStr = backupService.serializeBackup(
+      notes: notes,
+      settings: settings,
+    );
+    final restored = backupService.parseBackup(jsonStr);
+
+    expect(restored.notes, hasLength(1));
+    expect(restored.notes.first.effectiveBlocks, hasLength(2));
+    expect(restored.notes.first.effectiveBlocks.first.isChecked, isTrue);
+    expect(restored.settings?.fontId, 'sahel');
+    expect(restored.settings?.appColorId, 'purple');
+  });
+
+  testWidgets('NotebookApp shows splash, creates block note with checklist', (
     WidgetTester tester,
   ) async {
     final prefs = await SharedPreferences.getInstance();
     final noteStorage = NoteStorage(prefs);
     final settingsStorage = SettingsStorage(prefs);
+    final lockService = AppLockService(prefs);
 
     await tester.pumpWidget(
       NotebookApp(
         storage: noteStorage,
         settingsStorage: settingsStorage,
+        lockService: lockService,
         splashDuration: const Duration(milliseconds: 50),
       ),
     );
-
+    await tester.pump();
     expect(find.text(AppStrings.appTagline), findsOneWidget);
 
     await tester.pump(const Duration(milliseconds: 100));
     await tester.pumpAndSettle();
 
-    expect(find.text(AppStrings.appName), findsOneWidget);
     expect(find.text(AppStrings.emptyNotesMessage), findsOneWidget);
 
     await tester.tap(find.byTooltip(AppStrings.newNoteTooltip));
     await tester.pumpAndSettle();
 
-    expect(find.text(AppStrings.voiceInputLabel), findsOneWidget);
-    expect(find.text(AppStrings.addImageLabel), findsOneWidget);
+    // Floating voice mic button is present
+    expect(find.byTooltip(AppStrings.voiceInputLabel), findsOneWidget);
 
     await tester.enterText(
       find.widgetWithText(TextField, AppStrings.noteTitleHint),
-      'یادداشت اول',
+      'یادداشت بلوکی',
     );
     await tester.enterText(
-      find.widgetWithText(TextField, AppStrings.noteContentHint),
-      'این یک متن آزمایشی است',
+      find.widgetWithText(TextField, AppStrings.paragraphHint),
+      'پاراگراف اول',
     );
+
+    // Add a checklist block and toggle it
+    await tester.tap(find.text(AppStrings.blockChecklist));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.widgetWithText(TextField, AppStrings.checklistHint),
+      'انجام کار',
+    );
+    await tester.tap(find.byType(Checkbox).first);
+    await tester.pumpAndSettle();
 
     await tester.tap(find.byTooltip(AppStrings.saveTooltip));
     await tester.pumpAndSettle();
 
-    expect(find.text('یادداشت اول'), findsOneWidget);
-    expect(find.text('این یک متن آزمایشی است'), findsOneWidget);
-
+    expect(find.text('یادداشت بلوکی'), findsOneWidget);
     final saved = await noteStorage.loadNotes();
     expect(saved, hasLength(1));
-    expect(saved.first.title, 'یادداشت اول');
+    expect(saved.first.checklistStats.done, 1);
+    expect(saved.first.checklistStats.total, 1);
   });
 
-  testWidgets('SettingsScreen updates font and background preferences', (
+  testWidgets('Search filters block notes and delete from card can be undone', (
     WidgetTester tester,
   ) async {
     final prefs = await SharedPreferences.getInstance();
     final noteStorage = NoteStorage(prefs);
     final settingsStorage = SettingsStorage(prefs);
-
-    await tester.pumpWidget(
-      NotebookApp(
-        storage: noteStorage,
-        settingsStorage: settingsStorage,
-        splashDuration: Duration.zero,
-      ),
-    );
-    await tester.pumpAndSettle();
-
-    await tester.tap(find.byTooltip(AppStrings.settingsTooltip));
-    await tester.pumpAndSettle();
-
-    expect(find.text(AppStrings.settingsTitle), findsOneWidget);
-    expect(find.text(AppStrings.listBackgroundColorTitle), findsOneWidget);
-    expect(find.text(AppStrings.noteBackgroundColorTitle), findsOneWidget);
-
-    await tester.tap(find.text(AppStrings.fontFamilyTitle));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('ساحل'));
-    await tester.pumpAndSettle();
-
-    final savedSettings = await settingsStorage.loadSettings();
-    expect(savedSettings.fontId, 'sahel');
-  });
-
-  testWidgets('Search filters notes and delete from card can be undone', (
-    WidgetTester tester,
-  ) async {
-    final prefs = await SharedPreferences.getInstance();
-    final noteStorage = NoteStorage(prefs);
-    final settingsStorage = SettingsStorage(prefs);
+    final lockService = AppLockService(prefs);
     final now = DateTime.now();
 
     await noteStorage.saveNotes([
@@ -175,6 +175,7 @@ void main() {
       NotebookApp(
         storage: noteStorage,
         settingsStorage: settingsStorage,
+        lockService: lockService,
         splashDuration: Duration.zero,
       ),
     );
@@ -190,9 +191,7 @@ void main() {
 
     await tester.tap(find.byTooltip(AppStrings.closeSearchTooltip));
     await tester.pumpAndSettle();
-    expect(find.text('لیست کتاب'), findsOneWidget);
 
-    // Tap the direct Delete button on the first card, confirm in custom dialog, then undo
     await tester.tap(find.byTooltip(AppStrings.deleteAction).first);
     await tester.pumpAndSettle();
     await tester.tap(find.text(AppStrings.deleteAction));

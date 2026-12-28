@@ -4,6 +4,8 @@ import '../core/constants/app_strings.dart';
 import '../core/constants/app_theme_presets.dart';
 import '../models/app_settings.dart';
 import '../models/note.dart';
+import '../services/app_lock_service.dart';
+import '../services/backup_service.dart';
 import '../services/note_storage.dart';
 import '../widgets/app_dialogs.dart';
 import '../widgets/empty_notes_view.dart';
@@ -17,11 +19,15 @@ class NotesHomeScreen extends StatefulWidget {
     required this.storage,
     required this.settings,
     required this.onSettingsChanged,
+    this.lockService,
+    this.backupService,
   });
 
   final NoteStorage storage;
   final AppSettings settings;
   final ValueChanged<AppSettings> onSettingsChanged;
+  final AppLockService? lockService;
+  final BackupService? backupService;
 
   @override
   State<NotesHomeScreen> createState() => _NotesHomeScreenState();
@@ -109,6 +115,19 @@ class _NotesHomeScreenState extends State<NotesHomeScreen> {
         builder: (_) => SettingsScreen(
           settings: widget.settings,
           onSettingsChanged: widget.onSettingsChanged,
+          notes: _notes,
+          lockService: widget.lockService ?? AppLockService(),
+          backupService: widget.backupService ?? BackupService(),
+          onBackupRestored: (restoredNotes, restoredSettings) async {
+            final byId = {for (final n in _notes) n.id: n};
+            for (final n in restoredNotes) {
+              byId[n.id] = n;
+            }
+            await _persistNotes(byId.values.toList());
+            if (restoredSettings != null) {
+              widget.onSettingsChanged(restoredSettings);
+            }
+          },
         ),
       ),
     );
@@ -156,7 +175,7 @@ class _NotesHomeScreenState extends State<NotesHomeScreen> {
     final query = _searchQuery.trim().toLowerCase();
     return _notes.where((n) {
       return n.title.toLowerCase().contains(query) ||
-          n.content.toLowerCase().contains(query);
+          n.previewText.toLowerCase().contains(query);
     }).toList();
   }
 

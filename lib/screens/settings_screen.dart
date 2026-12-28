@@ -3,20 +3,52 @@ import 'package:flutter/material.dart';
 import '../core/constants/app_strings.dart';
 import '../core/constants/app_theme_presets.dart';
 import '../models/app_settings.dart';
+import '../models/note.dart';
+import '../services/app_lock_service.dart';
+import '../services/backup_service.dart';
+import '../widgets/security_dialogs.dart';
 import '../widgets/settings_dialogs.dart';
 import '../widgets/settings_section.dart';
 
-/// Settings screen for typography, app theme color, list background,
-/// card/editor background, and display/save behavior.
-class SettingsScreen extends StatelessWidget {
+/// Settings screen for typography, theme colors, list/card backgrounds,
+/// display/save behavior, password lock, and backup/restore/cloud.
+class SettingsScreen extends StatefulWidget {
   const SettingsScreen({
     super.key,
     required this.settings,
     required this.onSettingsChanged,
+    required this.notes,
+    required this.onBackupRestored,
+    required this.lockService,
+    required this.backupService,
   });
 
   final AppSettings settings;
   final ValueChanged<AppSettings> onSettingsChanged;
+  final List<Note> notes;
+  final Future<void> Function(List<Note> notes, AppSettings? settings)
+      onBackupRestored;
+  final AppLockService lockService;
+  final BackupService backupService;
+
+  @override
+  State<SettingsScreen> createState() => _SettingsScreenState();
+}
+
+class _SettingsScreenState extends State<SettingsScreen> {
+  AppLockState _lockState = const AppLockState();
+
+  @override
+  void initState() {
+    super.initState();
+    _loadLockState();
+  }
+
+  Future<void> _loadLockState() async {
+    final state = await widget.lockService.loadState();
+    if (!mounted) return;
+    setState(() => _lockState = state);
+  }
 
   Future<void> _pickFontFamily(BuildContext context) async {
     final selected = await showDialog<String>(
@@ -24,7 +56,7 @@ class SettingsScreen extends StatelessWidget {
       builder: (_) => RadioOptionDialog<String>(
         title: AppStrings.fontFamilyTitle,
         icon: Icons.font_download_rounded,
-        selectedValue: settings.fontId,
+        selectedValue: widget.settings.fontId,
         options: AppThemePresets.fonts
             .map(
               (f) => SelectableOption<String>(
@@ -37,8 +69,8 @@ class SettingsScreen extends StatelessWidget {
       ),
     );
 
-    if (selected != null && selected != settings.fontId) {
-      onSettingsChanged(settings.copyWith(fontId: selected));
+    if (selected != null && selected != widget.settings.fontId) {
+      widget.onSettingsChanged(widget.settings.copyWith(fontId: selected));
     }
   }
 
@@ -48,7 +80,7 @@ class SettingsScreen extends StatelessWidget {
       builder: (_) => RadioOptionDialog<String>(
         title: AppStrings.fontSizeTitle,
         icon: Icons.format_size_rounded,
-        selectedValue: settings.fontSizeId,
+        selectedValue: widget.settings.fontSizeId,
         options: AppThemePresets.fontSizes
             .map(
               (s) => SelectableOption<String>(
@@ -60,8 +92,8 @@ class SettingsScreen extends StatelessWidget {
       ),
     );
 
-    if (selected != null && selected != settings.fontSizeId) {
-      onSettingsChanged(settings.copyWith(fontSizeId: selected));
+    if (selected != null && selected != widget.settings.fontSizeId) {
+      widget.onSettingsChanged(widget.settings.copyWith(fontSizeId: selected));
     }
   }
 
@@ -71,7 +103,7 @@ class SettingsScreen extends StatelessWidget {
       builder: (_) => ColorSwatchDialog<String>(
         title: AppStrings.appThemeColorTitle,
         icon: Icons.color_lens_rounded,
-        selectedValue: settings.appColorId,
+        selectedValue: widget.settings.appColorId,
         options: AppThemePresets.appColors
             .map(
               (c) => ColorSwatchOption<String>(
@@ -84,8 +116,8 @@ class SettingsScreen extends StatelessWidget {
       ),
     );
 
-    if (selected != null && selected != settings.appColorId) {
-      onSettingsChanged(settings.copyWith(appColorId: selected));
+    if (selected != null && selected != widget.settings.appColorId) {
+      widget.onSettingsChanged(widget.settings.copyWith(appColorId: selected));
     }
   }
 
@@ -96,7 +128,7 @@ class SettingsScreen extends StatelessWidget {
       builder: (_) => ColorSwatchDialog<String>(
         title: AppStrings.listBackgroundColorTitle,
         icon: Icons.wallpaper_rounded,
-        selectedValue: settings.listBgId,
+        selectedValue: widget.settings.listBgId,
         options: AppThemePresets.listBackgrounds
             .map(
               (bg) => ColorSwatchOption<String>(
@@ -109,8 +141,8 @@ class SettingsScreen extends StatelessWidget {
       ),
     );
 
-    if (selected != null && selected != settings.listBgId) {
-      onSettingsChanged(settings.copyWith(listBgId: selected));
+    if (selected != null && selected != widget.settings.listBgId) {
+      widget.onSettingsChanged(widget.settings.copyWith(listBgId: selected));
     }
   }
 
@@ -121,7 +153,7 @@ class SettingsScreen extends StatelessWidget {
       builder: (_) => ColorSwatchDialog<String>(
         title: AppStrings.noteBackgroundColorTitle,
         icon: Icons.style_rounded,
-        selectedValue: settings.noteBgId,
+        selectedValue: widget.settings.noteBgId,
         options: AppThemePresets.noteBackgrounds
             .map(
               (bg) => ColorSwatchOption<String>(
@@ -134,19 +166,74 @@ class SettingsScreen extends StatelessWidget {
       ),
     );
 
-    if (selected != null && selected != settings.noteBgId) {
-      onSettingsChanged(settings.copyWith(noteBgId: selected));
+    if (selected != null && selected != widget.settings.noteBgId) {
+      widget.onSettingsChanged(widget.settings.copyWith(noteBgId: selected));
+    }
+  }
+
+  Future<void> _toggleAppLock(bool enable) async {
+    if (enable) {
+      final code = await SetupLockDialog.show(
+        context,
+        lockService: widget.lockService,
+      );
+      if (code != null && mounted) {
+        await _loadLockState();
+        if (mounted) {
+          await RecoveryCodeDialog.show(context, code);
+        }
+      }
+    } else {
+      await widget.lockService.disableLock();
+      await _loadLockState();
+    }
+  }
+
+  Future<void> _exportBackup() async {
+    await widget.backupService.shareBackup(
+      notes: widget.notes,
+      settings: widget.settings,
+    );
+  }
+
+  Future<void> _uploadToCloud() async {
+    await widget.backupService.shareBackup(
+      notes: widget.notes,
+      settings: widget.settings,
+      subject: 'پشتیبان ابری فارسی نوت (Google Drive)',
+    );
+  }
+
+  Future<void> _restoreBackup() async {
+    try {
+      final payload = await widget.backupService.pickAndRestoreBackup();
+      if (payload == null) return;
+      await widget.onBackupRestored(payload.notes, payload.settings);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            '${AppStrings.restoreSuccessPrefix}${payload.notes.length}',
+          ),
+        ),
+      );
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text(AppStrings.restoreInvalidFileError)),
+      );
     }
   }
 
   @override
   Widget build(BuildContext context) {
     final brightness = Theme.of(context).brightness;
-    final activeFont = AppThemePresets.fontById(settings.fontId);
-    final activeFontSize = AppThemePresets.fontSizeById(settings.fontSizeId);
-    final activeAppColor = AppThemePresets.colorById(settings.appColorId);
-    final activeListBg = AppThemePresets.listBgById(settings.listBgId);
-    final activeNoteBg = AppThemePresets.noteBgById(settings.noteBgId);
+    final activeFont = AppThemePresets.fontById(widget.settings.fontId);
+    final activeFontSize =
+        AppThemePresets.fontSizeById(widget.settings.fontSizeId);
+    final activeAppColor = AppThemePresets.colorById(widget.settings.appColorId);
+    final activeListBg = AppThemePresets.listBgById(widget.settings.listBgId);
+    final activeNoteBg = AppThemePresets.noteBgById(widget.settings.noteBgId);
 
     return Scaffold(
       appBar: AppBar(
@@ -189,40 +276,81 @@ class SettingsScreen extends StatelessWidget {
           ),
           SwitchListTile(
             title: const Text(AppStrings.darkModeTitle),
-            value: settings.isDarkMode,
-            onChanged: (val) =>
-                onSettingsChanged(settings.copyWith(isDarkMode: val)),
+            value: widget.settings.isDarkMode,
+            onChanged: (val) => widget.onSettingsChanged(
+              widget.settings.copyWith(isDarkMode: val),
+            ),
           ),
           const Divider(height: 1),
           const SettingsSectionHeader(title: AppStrings.displayAndSaveSection),
           CheckboxListTile(
             title: const Text(AppStrings.confirmBeforeSaveTitle),
-            value: settings.confirmBeforeSave,
-            onChanged: (val) => onSettingsChanged(
-              settings.copyWith(confirmBeforeSave: val ?? false),
+            value: widget.settings.confirmBeforeSave,
+            onChanged: (val) => widget.onSettingsChanged(
+              widget.settings.copyWith(confirmBeforeSave: val ?? false),
             ),
           ),
           CheckboxListTile(
             title: const Text(AppStrings.showDateTimeTitle),
-            value: settings.showDateTime,
-            onChanged: (val) => onSettingsChanged(
-              settings.copyWith(showDateTime: val ?? true),
+            value: widget.settings.showDateTime,
+            onChanged: (val) => widget.onSettingsChanged(
+              widget.settings.copyWith(showDateTime: val ?? true),
             ),
           ),
           CheckboxListTile(
             title: const Text(AppStrings.showTitleInListTitle),
-            value: settings.showTitleInList,
-            onChanged: (val) => onSettingsChanged(
-              settings.copyWith(showTitleInList: val ?? true),
+            value: widget.settings.showTitleInList,
+            onChanged: (val) => widget.onSettingsChanged(
+              widget.settings.copyWith(showTitleInList: val ?? true),
             ),
           ),
           CheckboxListTile(
             title: const Text(AppStrings.showTitleCharCountTitle),
-            value: settings.showTitleCharCount,
-            onChanged: (val) => onSettingsChanged(
-              settings.copyWith(showTitleCharCount: val ?? false),
+            value: widget.settings.showTitleCharCount,
+            onChanged: (val) => widget.onSettingsChanged(
+              widget.settings.copyWith(showTitleCharCount: val ?? false),
             ),
           ),
+          const Divider(height: 1),
+          const SettingsSectionHeader(title: AppStrings.securitySection),
+          SwitchListTile(
+            title: const Text(AppStrings.appLockTitle),
+            subtitle: Text(
+              _lockState.isEnabled
+                  ? AppStrings.appLockEnabledSubtitle
+                  : AppStrings.appLockDisabledSubtitle,
+            ),
+            value: _lockState.isEnabled,
+            onChanged: _toggleAppLock,
+          ),
+          if (_lockState.isEnabled && _lockState.recoveryCode.isNotEmpty)
+            ListTile(
+              leading: const Icon(Icons.vpn_key_rounded),
+              title: const Text(AppStrings.viewRecoveryCodeTitle),
+              onTap: () =>
+                  RecoveryCodeDialog.show(context, _lockState.recoveryCode),
+            ),
+          const Divider(height: 1),
+          const SettingsSectionHeader(title: AppStrings.backupSection),
+          ListTile(
+            leading: const Icon(Icons.upload_file_rounded),
+            title: const Text(AppStrings.exportBackupTitle),
+            subtitle: const Text(AppStrings.exportBackupSubtitle),
+            onTap: _exportBackup,
+          ),
+          ListTile(
+            leading: const Icon(Icons.restore_page_rounded),
+            title: const Text(AppStrings.restoreBackupTitle),
+            subtitle: const Text(AppStrings.restoreBackupSubtitle),
+            onTap: _restoreBackup,
+          ),
+          ListTile(
+            leading: const Icon(Icons.cloud_upload_rounded),
+            title: const Text(AppStrings.googleCloudBackupTitle),
+            subtitle: const Text(AppStrings.googleCloudBackupSubtitle),
+            onTap: _uploadToCloud,
+          ),
+          const SizedBox(height: 24),
         ],
       ),
     );

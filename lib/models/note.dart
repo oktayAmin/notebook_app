@@ -1,19 +1,21 @@
 import 'package:flutter/material.dart';
 
 import '../core/constants/app_theme_presets.dart';
+import 'note_block.dart';
 
-/// Represents a single note in the notebook app, including optional
-/// per-note card color and attached image file paths.
+/// Represents a single note in the notebook app, composed of ordered
+/// Gutenberg-style [NoteBlock] items while preserving legacy fields for compatibility.
 class Note {
   const Note({
     required this.id,
     required this.title,
-    required this.content,
+    this.content = '',
     required this.createdAt,
     required this.updatedAt,
     this.isPinned = false,
     this.colorIndex,
     this.imagePaths = const [],
+    this.blocks = const [],
   });
 
   final String id;
@@ -22,13 +24,98 @@ class Note {
   final DateTime createdAt;
   final DateTime updatedAt;
   final bool isPinned;
-
-  /// Optional per-note override index into [AppThemePresets.noteBackgrounds].
-  /// When null, falls back to the global note/card background from settings.
   final int? colorIndex;
-
-  /// Local file paths of images attached to this note.
   final List<String> imagePaths;
+  final List<NoteBlock> blocks;
+
+  /// Effective blocks: uses [blocks] if present, or migrates legacy [content]/[imagePaths].
+  List<NoteBlock> get effectiveBlocks {
+    if (blocks.isNotEmpty) return blocks;
+    final migrated = <NoteBlock>[];
+    if (content.trim().isNotEmpty) {
+      migrated.add(
+        NoteBlock(
+          id: '${id}_p0',
+          type: NoteBlockType.paragraph,
+          text: content,
+        ),
+      );
+    }
+    for (var i = 0; i < imagePaths.length; i++) {
+      migrated.add(
+        NoteBlock(
+          id: '${id}_img_$i',
+          type: NoteBlockType.image,
+          imagePath: imagePaths[i],
+        ),
+      );
+    }
+    return migrated;
+  }
+
+  /// Plain-text preview across all text/checklist/heading/quote blocks.
+  String get previewText {
+    final activeBlocks = effectiveBlocks;
+    if (activeBlocks.isEmpty) return content;
+    final lines = <String>[];
+    for (final b in activeBlocks) {
+      if (b.type == NoteBlockType.divider || b.type == NoteBlockType.image) {
+        continue;
+      }
+      final trimmed = b.text.trim();
+      if (trimmed.isEmpty) continue;
+      if (b.type == NoteBlockType.checklist) {
+        lines.add('${b.isChecked ? "☑" : "☐"} $trimmed');
+      } else {
+        lines.add(trimmed);
+      }
+    }
+    return lines.join('\n');
+  }
+
+  /// All image paths from image blocks (plus any legacy imagePaths).
+  List<String> get allImagePaths {
+    if (blocks.isEmpty) return imagePaths;
+    return blocks
+        .where((b) => b.type == NoteBlockType.image && b.imagePath != null)
+        .map((b) => b.imagePath!)
+        .toList();
+  }
+
+  ({int done, int total}) get checklistStats {
+    final items =
+        effectiveBlocks.where((b) => b.type == NoteBlockType.checklist);
+    final total = items.length;
+    final done = items.where((b) => b.isChecked).length;
+    return (done: done, total: total);
+  }
+
+  String toShareableText() {
+    final buffer = StringBuffer();
+    if (title.trim().isNotEmpty) {
+      buffer.writeln(title.trim());
+      buffer.writeln();
+    }
+    for (final b in effectiveBlocks) {
+      switch (b.type) {
+        case NoteBlockType.heading:
+          if (b.text.trim().isNotEmpty) buffer.writeln('## ${b.text.trim()}');
+        case NoteBlockType.paragraph:
+          if (b.text.trim().isNotEmpty) buffer.writeln(b.text.trim());
+        case NoteBlockType.checklist:
+          if (b.text.trim().isNotEmpty) {
+            buffer.writeln('${b.isChecked ? "[✓]" : "[ ]"} ${b.text.trim()}');
+          }
+        case NoteBlockType.quote:
+          if (b.text.trim().isNotEmpty) buffer.writeln('«${b.text.trim()}»');
+        case NoteBlockType.divider:
+          buffer.writeln('---');
+        case NoteBlockType.image:
+          if (b.text.trim().isNotEmpty) buffer.writeln('[تصویر: ${b.text.trim()}]');
+      }
+    }
+    return buffer.toString().trim();
+  }
 
   Color resolveBackgroundColor({
     required Brightness brightness,
@@ -52,6 +139,7 @@ class Note {
     int? colorIndex,
     bool clearColorIndex = false,
     List<String>? imagePaths,
+    List<NoteBlock>? blocks,
   }) {
     return Note(
       id: id ?? this.id,
@@ -62,6 +150,7 @@ class Note {
       isPinned: isPinned ?? this.isPinned,
       colorIndex: clearColorIndex ? null : (colorIndex ?? this.colorIndex),
       imagePaths: imagePaths ?? this.imagePaths,
+      blocks: blocks ?? this.blocks,
     );
   }
 
@@ -69,17 +158,19 @@ class Note {
     return {
       'id': id,
       'title': title,
-      'content': content,
+      'content': previewText,
       'createdAt': createdAt.toIso8601String(),
       'updatedAt': updatedAt.toIso8601String(),
       'isPinned': isPinned,
       'colorIndex': colorIndex,
-      'imagePaths': imagePaths,
+      'imagePaths': allImagePaths,
+      'blocks': effectiveBlocks.map((b) => b.toJson()).toList(),
     };
   }
 
   factory Note.fromJson(Map<String, dynamic> json) {
     final rawImages = json['imagePaths'] as List<dynamic>?;
+    final rawBlocks = json['blocks'] as List<dynamic>?;
     return Note(
       id: json['id'] as String,
       title: (json['title'] as String?) ?? '',
@@ -89,6 +180,10 @@ class Note {
       isPinned: (json['isPinned'] as bool?) ?? false,
       colorIndex: json['colorIndex'] as int?,
       imagePaths: rawImages?.map((e) => e.toString()).toList() ?? const [],
+      blocks: rawBlocks
+              ?.map((b) => NoteBlock.fromJson(b as Map<String, dynamic>))
+              .toList() ??
+          const [],
     );
   }
 }

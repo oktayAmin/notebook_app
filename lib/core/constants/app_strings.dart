@@ -2,7 +2,7 @@
 /// Changing a string here updates every screen and component that uses it.
 abstract final class AppStrings {
   static const String appName = 'فارسی نوت';
-  static const String appTagline = 'دفترچه یادداشت هوشمند و سریع';
+  static const String appTagline = 'دفترچه یادداشت هوشمند و پیشرفته';
 
   // Home screen
   static const String emptyNotesMessage = 'یادداشتی وارد نشده است';
@@ -25,13 +25,17 @@ abstract final class AppStrings {
   static const String noteDeletedMessage = 'یادداشت حذف شد';
   static const String undoAction = 'بازگردانی';
 
-  // Editor screen
+  // Editor screen & Gutenberg-style blocks
   static const String createNoteTitle = 'ایجاد یادداشت';
   static const String editNoteTitle = 'ویرایش یادداشت';
   static const String noteTitleLabel = 'تیتر';
   static const String noteTitleHint = 'عنوان یادداشت را بنویسید...';
-  static const String noteContentLabel = 'متن';
-  static const String noteContentHint = 'متن یادداشت را اینجا بنویسید...';
+  static const String noteContentLabel = 'محتوا (بلوک‌ها)';
+  static const String paragraphHint = 'متن خود را بنویسید...';
+  static const String headingHint = 'عنوان بخش...';
+  static const String checklistHint = 'آیتم چک‌لیست...';
+  static const String quoteHint = 'نقل‌قول یا نکته مهم...';
+  static const String imageCaptionHint = 'توضیح تصویر (اختیاری)...';
   static const String saveTooltip = 'ذخیره';
   static const String backAndSaveTooltip = 'بازگشت';
   static const String titleCharCountPrefix = 'تعداد کاراکتر تیتر: ';
@@ -41,13 +45,27 @@ abstract final class AppStrings {
   static const String saveButton = 'ذخیره';
   static const String discardButton = 'ذخیره نکن';
   static const String cancelButton = 'انصراف';
+  static const String okButton = 'تایید';
   static const String deleteConfirmTitle = 'حذف یادداشت';
   static const String deleteConfirmMessage =
       'آیا از حذف این یادداشت مطمئن هستید؟';
 
-  // Rich editor: Voice & Images
+  // Block types & toolbar
+  static const String addBlockLabel = 'افزودن بلوک';
+  static const String blockParagraph = 'متن';
+  static const String blockHeading = 'تیتر بخش';
+  static const String blockChecklist = 'چک‌لیست';
+  static const String blockImage = 'تصویر';
+  static const String blockQuote = 'نقل‌قول';
+  static const String blockDivider = 'جداکننده';
+  static const String moveUpTooltip = 'انتقال به بالا';
+  static const String moveDownTooltip = 'انتقال به پایین';
+  static const String removeBlockTooltip = 'حذف بلوک';
+
+  // Voice input
   static const String voiceInputLabel = 'تایپ صوتی';
-  static const String voiceListeningLabel = 'در حال شنیدن... (بزنید تا متوقف شود)';
+  static const String voiceListeningLabel =
+      'در حال شنیدن... (روی فیلد دلخواه بزنید یا متوقف کنید)';
   static const String voiceUnavailableMessage =
       'تشخیص گفتار روی این دستگاه در دسترس نیست یا مجوز میکروفون داده نشده است.';
   static const String addImageLabel = 'افزودن عکس';
@@ -55,7 +73,6 @@ abstract final class AppStrings {
   static const String pickFromGallery = 'انتخاب از گالری';
   static const String takeFromCamera = 'گرفتن عکس با دوربین';
   static const String cardColorLabel = 'رنگ کارت';
-  static const String insertChecklistLabel = 'چک‌لیست';
   static const String insertTimestampLabel = 'زمان';
   static const String imageCountSuffix = ' تصویر';
 
@@ -76,4 +93,56 @@ abstract final class AppStrings {
   static const String showTitleInListTitle = 'نمایش تیتر';
   static const String showTitleCharCountTitle = 'نمایش تعداد نویسه‌های تیتر';
   static const String darkModeTitle = 'حالت شب (تم تیره)';
+
+  // Security & Lock
+  static const String securitySection = 'امنیت و قفل برنامه';
+  static const String appLockTitle = 'قفل با رمز عبور';
+  static const String appLockEnabledSubtitle = 'قفل برنامه فعال است';
+  static const String appLockDisabledSubtitle = 'برای محافظت از یادداشت‌ها رمز بگذارید';
+  static const String changePasswordTitle = 'تغییر رمز عبور';
+  static const String removePasswordTitle = 'حذف رمز عبور';
+  static const String setPasswordTitle = 'تنظیم رمز عبور و سوال محرمانه';
+  static const String passwordLabel = 'رمز عبور (حداقل ۴ کاراکتر)';
+  static const String confirmPasswordLabel = 'تکرار رمز عبور';
+  static const String secretQuestionLabel = 'سوال محرمانه (برای بازیابی رمز)';
+  static const String secretAnswerLabel = 'پاسخ سوال محرمانه';
+  static const String passwordMismatchError = 'رمز عبور و تکرار آن یکسان نیستند.';
+  static const String passwordTooShortError = 'رمز عبور باید حداقل ۴ کاراکتر باشد.';
+  static const String emptySecretFieldsError = 'لطفاً سوال و پاسخ محرمانه را وارد کنید.';
+  static const String recoveryCodeTitle = 'کد بازیابی آفلاین شما';
+  static const String recoveryCodeDescription =
+      'این کد را در جای امنی یادداشت یا کپی کنید. اگر روزی هم رمز عبور و هم پاسخ سوال محرمانه را فراموش کردید، با این کد می‌توانید بدون اینترنت وارد برنامه شوید:';
+  static const String copyCodeButton = 'کپی کد بازیابی';
+  static const String codeCopiedMessage = 'کد بازیابی کپی شد';
+  static const String viewRecoveryCodeTitle = 'مشاهده کد بازیابی آفلاین';
+
+  // Lock screen
+  static const String lockScreenTitle = 'برنامه قفل است';
+  static const String lockScreenSubtitle = 'برای دسترسی به یادداشت‌ها رمز عبور را وارد کنید';
+  static const String enterPasswordHint = 'رمز عبور...';
+  static const String unlockButton = 'باز کردن قفل';
+  static const String wrongPasswordError = 'رمز عبور اشتباه است.';
+  static const String forgotPasswordButton = 'فراموشی رمز عبور';
+  static const String recoverWithQuestionTitle = 'بازیابی با سوال محرمانه';
+  static const String recoverWithCodeTitle = 'بازیابی با کد پشتیبان آفلاین';
+  static const String wrongAnswerError = 'پاسخ وارد شده صحیح نیست.';
+  static const String wrongRecoveryCodeError = 'کد بازیابی صحیح نیست.';
+  static const String newPasswordLabel = 'رمز عبور جدید';
+  static const String resetPasswordSuccess = 'رمز عبور با موفقیت تغییر یافت.';
+
+  // Backup & Restore + Cloud
+  static const String backupSection = 'پشتیبان‌گیری، بازگردانی و کلود';
+  static const String exportBackupTitle = 'خروجی و پشتیبان‌گیری (JSON)';
+  static const String exportBackupSubtitle =
+      'ذخیره و اشتراک‌گذاری تمام یادداشت‌ها، بلوک‌ها و تنظیمات';
+  static const String restoreBackupTitle = 'بازگردانی از فایل پشتیبان';
+  static const String restoreBackupSubtitle =
+      'بازیابی یادداشت‌ها و تنظیمات از فایل بکاپ';
+  static const String googleCloudBackupTitle = 'ارسال بکاپ به گوگل درایو / کلود';
+  static const String googleCloudBackupSubtitle =
+      'ذخیره فایل بکاپ در Google Drive یا فضای ابری';
+  static const String backupSuccessPrefix = 'پشتیبان‌گیری آماده شد: ';
+  static const String restoreSuccessPrefix = 'تعداد یادداشت‌های بازگردانی شده: ';
+  static const String restoreInvalidFileError =
+      'فایل انتخاب‌شده معتبر نیست یا فرمت بکاپ ندارد.';
 }

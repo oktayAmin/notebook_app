@@ -11,7 +11,7 @@ import 'app_buttons.dart';
 import 'app_dialogs.dart';
 
 /// Elevated, colored note card with direct Pin & Delete buttons,
-/// image attachment preview, and Jalali timestamp.
+/// checklist progress badge, image attachment preview, and Jalali timestamp.
 class NoteCard extends StatelessWidget {
   const NoteCard({
     super.key,
@@ -50,6 +50,9 @@ class NoteCard extends StatelessWidget {
       defaultBgId: settings.noteBgId,
     );
     final formattedDate = JalaliDateFormatter.formatFull(note.updatedAt);
+    final preview = note.previewText;
+    final images = note.allImagePaths;
+    final stats = note.checklistStats;
 
     return Card(
       color: cardColor,
@@ -115,10 +118,10 @@ class NoteCard extends StatelessWidget {
                   ),
                 ],
               ),
-              if (note.content.isNotEmpty) ...[
+              if (preview.isNotEmpty) ...[
                 const SizedBox(height: 8),
                 Text(
-                  note.content,
+                  preview,
                   maxLines: 3,
                   overflow: TextOverflow.ellipsis,
                   style: theme.textTheme.bodyMedium?.copyWith(
@@ -127,17 +130,16 @@ class NoteCard extends StatelessWidget {
                   ),
                 ),
               ],
-              if (note.imagePaths.isNotEmpty) ...[
+              if (images.isNotEmpty) ...[
                 const SizedBox(height: 10),
                 SizedBox(
                   height: 54,
                   child: ListView.separated(
                     scrollDirection: Axis.horizontal,
-                    itemCount: note.imagePaths.length,
+                    itemCount: images.length,
                     separatorBuilder: (_, _) => const SizedBox(width: 8),
                     itemBuilder: (context, index) {
-                      final path = note.imagePaths[index];
-                      final file = File(path);
+                      final file = File(images[index]);
                       return ClipRRect(
                         borderRadius: BorderRadius.circular(10),
                         child: file.existsSync()
@@ -161,7 +163,9 @@ class NoteCard extends StatelessWidget {
                   ),
                 ),
               ],
-              if (settings.showDateTime || note.imagePaths.isNotEmpty) ...[
+              if (settings.showDateTime ||
+                  images.isNotEmpty ||
+                  stats.total > 0) ...[
                 const SizedBox(height: 10),
                 Row(
                   children: [
@@ -173,26 +177,42 @@ class NoteCard extends StatelessWidget {
                             color: theme.colorScheme.onSurfaceVariant,
                           ),
                         ),
+                      )
+                    else
+                      const Spacer(),
+                    if (stats.total > 0) ...[
+                      Icon(
+                        Icons.check_circle_outline_rounded,
+                        size: 14,
+                        color: theme.colorScheme.primary,
                       ),
-                    if (note.imagePaths.isNotEmpty)
-                      Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(
-                            Icons.image_outlined,
-                            size: 14,
-                            color: theme.colorScheme.primary,
-                          ),
-                          const SizedBox(width: 4),
-                          Text(
-                            '${JalaliDateFormatter.toPersianDigits(note.imagePaths.length.toString())}${AppStrings.imageCountSuffix}',
-                            style: theme.textTheme.labelSmall?.copyWith(
-                              color: theme.colorScheme.primary,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
-                        ],
+                      const SizedBox(width: 4),
+                      Text(
+                        JalaliDateFormatter.toPersianDigits(
+                          '${stats.done}/${stats.total}',
+                        ),
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          color: theme.colorScheme.primary,
+                          fontWeight: FontWeight.bold,
+                        ),
                       ),
+                    ],
+                    if (images.isNotEmpty) ...[
+                      const SizedBox(width: 10),
+                      Icon(
+                        Icons.image_outlined,
+                        size: 14,
+                        color: theme.colorScheme.primary,
+                      ),
+                      const SizedBox(width: 4),
+                      Text(
+                        '${JalaliDateFormatter.toPersianDigits(images.length.toString())}${AppStrings.imageCountSuffix}',
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          color: theme.colorScheme.primary,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ],
                   ],
                 ),
               ],
