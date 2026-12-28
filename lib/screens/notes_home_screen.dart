@@ -30,7 +30,6 @@ class _NotesHomeScreenState extends State<NotesHomeScreen> {
   final TextEditingController _searchController = TextEditingController();
   List<Note> _notes = [];
   bool _isLoading = true;
-  bool _isGridView = false;
   bool _isSearching = false;
   String _searchQuery = '';
 
@@ -155,11 +154,14 @@ class _NotesHomeScreenState extends State<NotesHomeScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final noteBgColor = AppThemePresets.noteBgById(
+      widget.settings.noteBgId,
+    ).resolve(theme.brightness);
     final filtered = _filteredNotes;
-    final pinned = filtered.where((n) => n.isPinned).toList();
-    final others = filtered.where((n) => !n.isPinned).toList();
 
     return Scaffold(
+      backgroundColor: noteBgColor,
       appBar: AppBar(
         title: _isSearching
             ? TextField(
@@ -194,12 +196,6 @@ class _NotesHomeScreenState extends State<NotesHomeScreen> {
             },
           ),
           IconButton(
-            icon: Icon(
-              _isGridView ? Icons.view_list_outlined : Icons.grid_view_outlined,
-            ),
-            onPressed: () => setState(() => _isGridView = !_isGridView),
-          ),
-          IconButton(
             icon: const Icon(Icons.settings),
             tooltip: AppStrings.settingsTooltip,
             onPressed: _openSettings,
@@ -210,111 +206,31 @@ class _NotesHomeScreenState extends State<NotesHomeScreen> {
           ? const Center(child: CircularProgressIndicator())
           : filtered.isEmpty
               ? EmptyNotesView(hasSearch: _searchQuery.trim().isNotEmpty)
-              : ListView(
-                  padding: const EdgeInsets.fromLTRB(
-                    AppThemePresets.pagePadding,
-                    12,
-                    AppThemePresets.pagePadding,
-                    88,
+              : ListView.separated(
+                  padding: const EdgeInsets.only(bottom: 88),
+                  itemCount: filtered.length,
+                  separatorBuilder: (_, _) => Divider(
+                    height: 1,
+                    thickness: 1,
+                    color: theme.colorScheme.outlineVariant
+                        .withValues(alpha: 0.45),
                   ),
-                  children: [
-                    if (pinned.isNotEmpty) ...[
-                      _SectionHeader(
-                        title: AppStrings.pinnedSectionTitle,
-                        count: pinned.length,
-                      ),
-                      const SizedBox(height: 8),
-                      _buildNotesContainer(pinned),
-                      const SizedBox(height: 16),
-                    ],
-                    if (others.isNotEmpty) ...[
-                      if (pinned.isNotEmpty) ...[
-                        _SectionHeader(
-                          title: AppStrings.otherNotesSectionTitle,
-                          count: others.length,
-                        ),
-                        const SizedBox(height: 8),
-                      ],
-                      _buildNotesContainer(others),
-                    ],
-                  ],
+                  itemBuilder: (context, index) {
+                    final note = filtered[index];
+                    return NoteCard(
+                      note: note,
+                      settings: widget.settings,
+                      onTap: () => _openEditor(note),
+                      onTogglePin: () => _togglePin(note),
+                      onDelete: () => _deleteNoteWithUndo(note),
+                    );
+                  },
                 ),
       floatingActionButton: FloatingActionButton(
         onPressed: () => _openEditor(),
         tooltip: AppStrings.newNoteTooltip,
         child: const Icon(Icons.add),
       ),
-    );
-  }
-
-  Widget _buildNotesContainer(List<Note> notes) {
-    if (_isGridView) {
-      return GridView.builder(
-        shrinkWrap: true,
-        physics: const NeverScrollableScrollPhysics(),
-        gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-          crossAxisCount: 2,
-          crossAxisSpacing: 12,
-          mainAxisSpacing: 12,
-          childAspectRatio: 0.95,
-        ),
-        itemCount: notes.length,
-        itemBuilder: (context, index) => NoteCard(
-          note: notes[index],
-          settings: widget.settings,
-          isGrid: true,
-          onTap: () => _openEditor(notes[index]),
-          onTogglePin: () => _togglePin(notes[index]),
-          onDelete: () => _deleteNoteWithUndo(notes[index]),
-        ),
-      );
-    }
-
-    return Column(
-      children: [
-        for (var i = 0; i < notes.length; i++) ...[
-          NoteCard(
-            note: notes[i],
-            settings: widget.settings,
-            isGrid: false,
-            onTap: () => _openEditor(notes[i]),
-            onTogglePin: () => _togglePin(notes[i]),
-            onDelete: () => _deleteNoteWithUndo(notes[i]),
-          ),
-          if (i < notes.length - 1)
-            const SizedBox(height: AppThemePresets.cardSpacing),
-        ],
-      ],
-    );
-  }
-}
-
-class _SectionHeader extends StatelessWidget {
-  const _SectionHeader({required this.title, required this.count});
-
-  final String title;
-  final int count;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Row(
-      children: [
-        Text(
-          title,
-          style: theme.textTheme.labelLarge?.copyWith(
-            color: theme.colorScheme.primary,
-            fontWeight: FontWeight.bold,
-          ),
-        ),
-        const SizedBox(width: 6),
-        Text(
-          '($count)',
-          style: theme.textTheme.labelMedium?.copyWith(
-            color: theme.colorScheme.onSurfaceVariant,
-          ),
-        ),
-      ],
     );
   }
 }

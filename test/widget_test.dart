@@ -167,7 +167,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('لیست کتاب'), findsOneWidget);
 
-    await tester.tap(find.byType(PopupMenuButton<String>).first);
+    await tester.longPress(find.text('کارهای امروز'));
     await tester.pumpAndSettle();
     await tester.tap(find.text(AppStrings.deleteAction));
     await tester.pumpAndSettle();

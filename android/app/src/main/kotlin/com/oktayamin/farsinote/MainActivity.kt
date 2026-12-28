@@ -1,4 +1,4 @@
-package com.amindev.notebook_app
+package com.oktayamin.farsinote
 
 import io.flutter.embedding.android.FlutterActivity
 

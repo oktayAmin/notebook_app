@@ -32,7 +32,6 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
   late final TextEditingController _titleController;
   late final TextEditingController _contentController;
   late bool _isPinned;
-  int? _colorIndex;
   bool _hasPopped = false;
 
   bool get _isEditing => widget.note != null;
@@ -45,7 +44,6 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
       text: widget.note?.content ?? '',
     );
     _isPinned = widget.note?.isPinned ?? false;
-    _colorIndex = widget.note?.colorIndex;
   }
 
   @override
@@ -64,8 +62,7 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
     final original = widget.note!;
     return original.title != title ||
         original.content != content ||
-        original.isPinned != _isPinned ||
-        original.colorIndex != _colorIndex;
+        original.isPinned != _isPinned;
   }
 
   Note? _buildUpdatedNote() {
@@ -83,7 +80,6 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
         title: title,
         content: content,
         isPinned: _isPinned,
-        colorIndex: _colorIndex,
         updatedAt: _hasChanges ? now : original.updatedAt,
       );
     }
@@ -95,7 +91,6 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
       createdAt: now,
       updatedAt: now,
       isPinned: _isPinned,
-      colorIndex: _colorIndex,
     );
   }
 
@@ -195,17 +190,9 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final backgroundColor = Note(
-      id: '',
-      title: '',
-      content: '',
-      createdAt: DateTime.now(),
-      updatedAt: DateTime.now(),
-      colorIndex: _colorIndex,
-    ).resolveBackgroundColor(
-      brightness: theme.brightness,
-      defaultBgId: widget.settings.noteBgId,
-    );
+    final backgroundColor = AppThemePresets.noteBgById(
+      widget.settings.noteBgId,
+    ).resolve(theme.brightness);
 
     return PopScope(
       canPop: false,
@@ -233,190 +220,131 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
               onPressed: _shareNote,
             ),
             IconButton(
-              icon: Icon(
-                _isPinned ? Icons.push_pin : Icons.push_pin_outlined,
-              ),
-              tooltip:
-                  _isPinned ? AppStrings.unpinAction : AppStrings.pinAction,
-              onPressed: () => setState(() => _isPinned = !_isPinned),
-            ),
-            if (_isEditing)
-              IconButton(
-                icon: const Icon(Icons.delete_outline),
-                tooltip: AppStrings.deleteAction,
-                onPressed: _confirmDelete,
-              ),
-            IconButton(
               icon: const Icon(Icons.check),
               tooltip: AppStrings.saveTooltip,
               onPressed: _saveAndClose,
             ),
-          ],
-        ),
-        body: SafeArea(
-          child: Column(
-            children: [
-              Expanded(
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 14, 20, 8),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+            PopupMenuButton<String>(
+              onSelected: (value) {
+                if (value == 'pin') {
+                  setState(() => _isPinned = !_isPinned);
+                } else if (value == 'delete') {
+                  _confirmDelete();
+                }
+              },
+              itemBuilder: (context) => [
+                PopupMenuItem(
+                  value: 'pin',
+                  child: Row(
                     children: [
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Text(
-                            AppStrings.noteTitleLabel,
-                            style: theme.textTheme.labelMedium?.copyWith(
-                              color: theme.colorScheme.primary,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
-                          if (widget.settings.showTitleCharCount)
-                            ValueListenableBuilder<TextEditingValue>(
-                              valueListenable: _titleController,
-                              builder: (context, value, _) {
-                                final count =
-                                    JalaliDateFormatter.toPersianDigits(
-                                  value.text.length.toString(),
-                                );
-                                return Text(
-                                  '${AppStrings.titleCharCountPrefix}$count',
-                                  style: theme.textTheme.labelSmall?.copyWith(
-                                    color: theme.colorScheme.onSurfaceVariant,
-                                  ),
-                                );
-                              },
-                            ),
-                        ],
+                      Icon(
+                        _isPinned ? Icons.push_pin_outlined : Icons.push_pin,
+                        size: 18,
                       ),
-                      TextField(
-                        controller: _titleController,
-                        style: theme.textTheme.titleLarge?.copyWith(
-                          fontWeight: FontWeight.bold,
-                        ),
-                        decoration: const InputDecoration(
-                          hintText: AppStrings.noteTitleHint,
-                          border: InputBorder.none,
-                        ),
-                        textInputAction: TextInputAction.next,
-                        maxLines: 2,
-                      ),
-                      const Divider(height: 12),
+                      const SizedBox(width: 8),
                       Text(
-                        AppStrings.noteContentLabel,
-                        style: theme.textTheme.labelMedium?.copyWith(
-                          color: theme.colorScheme.primary,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      Expanded(
-                        child: TextField(
-                          controller: _contentController,
-                          style: theme.textTheme.bodyLarge?.copyWith(
-                            height: 1.7,
-                          ),
-                          decoration: const InputDecoration(
-                            hintText: AppStrings.noteContentHint,
-                            border: InputBorder.none,
-                          ),
-                          maxLines: null,
-                          expands: true,
-                          textAlignVertical: TextAlignVertical.top,
-                        ),
+                        _isPinned
+                            ? AppStrings.unpinAction
+                            : AppStrings.pinAction,
                       ),
                     ],
                   ),
                 ),
-              ),
-              _NoteColorBar(
-                selectedIndex: _colorIndex,
-                brightness: theme.brightness,
-                onColorSelected: (index) => setState(() => _colorIndex = index),
-              ),
-            ],
-          ),
+                if (_isEditing)
+                  const PopupMenuItem(
+                    value: 'delete',
+                    child: Row(
+                      children: [
+                        Icon(Icons.delete_outline, size: 18),
+                        SizedBox(width: 8),
+                        Text(AppStrings.deleteAction),
+                      ],
+                    ),
+                  ),
+              ],
+            ),
+          ],
         ),
-      ),
-    );
-  }
-}
-
-class _NoteColorBar extends StatelessWidget {
-  const _NoteColorBar({
-    required this.selectedIndex,
-    required this.brightness,
-    required this.onColorSelected,
-  });
-
-  final int? selectedIndex;
-  final Brightness brightness;
-  final ValueChanged<int?> onColorSelected;
-
-  @override
-  Widget build(BuildContext context) {
-    final backgrounds = AppThemePresets.noteBackgrounds;
-    final theme = Theme.of(context);
-
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-      decoration: BoxDecoration(
-        border: Border(
-          top: BorderSide(
-            color: theme.colorScheme.outline.withValues(alpha: 0.2),
-          ),
-        ),
-      ),
-      child: Row(
-        children: [
-          Icon(
-            Icons.palette_outlined,
-            size: 20,
-            color: theme.colorScheme.onSurfaceVariant,
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Row(
-                children: List.generate(backgrounds.length, (index) {
-                  final bg = backgrounds[index];
-                  final isSelected = index == selectedIndex;
-                  return Padding(
-                    padding: const EdgeInsets.only(left: 8),
-                    child: InkWell(
-                      onTap: () => onColorSelected(isSelected ? null : index),
-                      customBorder: const CircleBorder(),
-                      child: Container(
-                        width: 30,
-                        height: 30,
-                        decoration: BoxDecoration(
-                          color: bg.resolve(brightness),
-                          shape: BoxShape.circle,
-                          border: Border.all(
-                            color: isSelected
-                                ? theme.colorScheme.primary
-                                : theme.colorScheme.outline
-                                    .withValues(alpha: 0.4),
-                            width: isSelected ? 2.5 : 1,
-                          ),
-                        ),
-                        child: isSelected
-                            ? Icon(
-                                Icons.check,
-                                size: 16,
-                                color: theme.colorScheme.primary,
-                              )
-                            : null,
+        body: SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 16, 20, 16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(
+                      AppStrings.noteTitleLabel,
+                      style: theme.textTheme.labelMedium?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant,
                       ),
                     ),
-                  );
-                }),
-              ),
+                    if (widget.settings.showTitleCharCount)
+                      ValueListenableBuilder<TextEditingValue>(
+                        valueListenable: _titleController,
+                        builder: (context, value, _) {
+                          final count = JalaliDateFormatter.toPersianDigits(
+                            value.text.length.toString(),
+                          );
+                          return Text(
+                            '${AppStrings.titleCharCountPrefix}$count',
+                            style: theme.textTheme.labelSmall?.copyWith(
+                              color: theme.colorScheme.onSurfaceVariant,
+                            ),
+                          );
+                        },
+                      ),
+                  ],
+                ),
+                TextField(
+                  controller: _titleController,
+                  style: theme.textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.bold,
+                  ),
+                  decoration: const InputDecoration(
+                    hintText: AppStrings.noteTitleHint,
+                    border: InputBorder.none,
+                    isDense: true,
+                    contentPadding: EdgeInsets.symmetric(vertical: 8),
+                  ),
+                  textInputAction: TextInputAction.next,
+                  maxLines: 2,
+                ),
+                Divider(
+                  height: 16,
+                  thickness: 1,
+                  color:
+                      theme.colorScheme.outlineVariant.withValues(alpha: 0.5),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  AppStrings.noteContentLabel,
+                  style: theme.textTheme.labelMedium?.copyWith(
+                    color: theme.colorScheme.primary,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Expanded(
+                  child: TextField(
+                    controller: _contentController,
+                    style: theme.textTheme.bodyLarge?.copyWith(
+                      height: 1.75,
+                    ),
+                    decoration: const InputDecoration(
+                      hintText: AppStrings.noteContentHint,
+                      border: InputBorder.none,
+                    ),
+                    maxLines: null,
+                    expands: true,
+                    textAlignVertical: TextAlignVertical.top,
+                  ),
+                ),
+              ],
             ),
           ),
-        ],
+        ),
       ),
     );
   }
