@@ -1,4 +1,4 @@
-package com.example.notebook_app
+package com.amindev.notebook_app
 
 import io.flutter.embedding.android.FlutterActivity
 
