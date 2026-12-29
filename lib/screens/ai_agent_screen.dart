@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:speech_to_text/speech_to_text.dart';
 
 import '../core/constants/app_strings.dart';
 import '../core/utils/jalali_date.dart';
@@ -10,8 +11,8 @@ import '../services/ai_agent_service.dart';
 import '../services/ai_chat_storage.dart';
 import '../widgets/app_buttons.dart';
 
-/// Interactive AI Notes Agent screen with persisted chat history list
-/// and live execution of note actions (create, update, checklist, pin, delete).
+/// Interactive AI Notes Agent screen with persisted chat history list,
+/// Telegram-style Voice-to-Chat input, and live execution of note actions.
 class AiAgentScreen extends StatefulWidget {
   const AiAgentScreen({
     super.key,
@@ -39,17 +40,28 @@ class AiAgentScreen extends StatefulWidget {
 class _AiAgentScreenState extends State<AiAgentScreen> {
   final TextEditingController _inputController = TextEditingController();
   final ScrollController _scrollController = ScrollController();
+  final SpeechToText _speechToText = SpeechToText();
 
   late List<Note> _liveNotes;
   List<AiChatSession> _sessions = [];
   late AiChatSession _activeSession;
   bool _isSending = false;
+  bool _speechAvailable = false;
+  bool _isListening = false;
+  bool _hasText = false;
+  String _recognizedVoiceText = '';
 
   @override
   void initState() {
     super.initState();
     _liveNotes = List<Note>.from(widget.notes);
     _activeSession = _createEmptySession();
+    _inputController.addListener(() {
+      final nonEmpty = _inputController.text.trim().isNotEmpty;
+      if (nonEmpty != _hasText) {
+        setState(() => _hasText = nonEmpty);
+      }
+    });
     _loadChatHistory();
   }
 
@@ -92,6 +104,83 @@ class _AiAgentScreenState extends State<AiAgentScreen> {
     setState(() {
       _activeSession = _createEmptySession();
     });
+  }
+
+  Future<void> _toggleTelegramVoice({bool autoSendOnStop = true}) async {
+    if (_isListening) {
+      await _speechToText.stop();
+      final spoken = _recognizedVoiceText.trim().isNotEmpty
+          ? _recognizedVoiceText.trim()
+          : _inputController.text.trim();
+      if (mounted) {
+        setState(() => _isListening = false);
+      }
+      if (autoSendOnStop && spoken.isNotEmpty) {
+        _inputController.clear();
+        _recognizedVoiceText = '';
+        await _send(spoken);
+      }
+      return;
+    }
+
+    if (!_speechAvailable) {
+      _speechAvailable = await _speechToText.initialize(
+        onStatus: (status) {
+          if (status == 'done' || status == 'notListening') {
+            if (mounted && _isListening) {
+              setState(() => _isListening = false);
+            }
+          }
+        },
+        onError: (_) {
+          if (mounted && _isListening) {
+            setState(() => _isListening = false);
+          }
+        },
+      );
+    }
+
+    if (!_speechAvailable) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text(AppStrings.voiceUnavailableMessage)),
+      );
+      return;
+    }
+
+    _recognizedVoiceText = '';
+    final locales = await _speechToText.locales();
+    final persianLocale = locales
+        .where((l) => l.localeId.toLowerCase().startsWith('fa'))
+        .firstOrNull;
+
+    setState(() => _isListening = true);
+    await _speechToText.listen(
+      localeId: persianLocale?.localeId ?? 'fa_IR',
+      listenOptions: SpeechListenOptions(
+        partialResults: true,
+        cancelOnError: true,
+      ),
+      onResult: (result) {
+        if (!mounted) return;
+        final spoken = result.recognizedWords.trim();
+        if (spoken.isEmpty) return;
+        _recognizedVoiceText = spoken;
+        _inputController.value = TextEditingValue(
+          text: spoken,
+          selection: TextSelection.collapsed(offset: spoken.length),
+        );
+      },
+    );
+  }
+
+  Future<void> _cancelVoice() async {
+    await _speechToText.cancel();
+    _recognizedVoiceText = '';
+    _inputController.clear();
+    if (mounted) {
+      setState(() => _isListening = false);
+    }
   }
 
   Future<void> _openChatHistory() async {
@@ -227,12 +316,20 @@ class _AiAgentScreenState extends State<AiAgentScreen> {
 
   @override
   void dispose() {
+    if (_isListening) {
+      _speechToText.stop();
+    }
     _inputController.dispose();
     _scrollController.dispose();
     super.dispose();
   }
 
   Future<void> _send([String? presetQuestion]) async {
+    if (_isListening) {
+      await _speechToText.stop();
+      setState(() => _isListening = false);
+    }
+
     final text = (presetQuestion ?? _inputController.text).trim();
     if (text.isEmpty || _isSending) return;
 
@@ -575,34 +672,90 @@ class _AiAgentScreenState extends State<AiAgentScreen> {
                       ),
                     ),
                   ),
-                  child: Row(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
                     children: [
-                      Expanded(
-                        child: TextField(
-                          controller: _inputController,
-                          minLines: 1,
-                          maxLines: 4,
-                          onSubmitted: (_) => _send(),
-                          decoration: InputDecoration(
-                            hintText: AppStrings.aiAgentInputHint,
-                            filled: true,
-                            fillColor: theme.colorScheme.surfaceContainerHighest
-                                .withValues(alpha: 0.5),
-                            border: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(20),
-                              borderSide: BorderSide.none,
-                            ),
-                            contentPadding: const EdgeInsets.symmetric(
-                              horizontal: 16,
-                              vertical: 10,
-                            ),
+                      if (_isListening)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 8),
+                          child: Row(
+                            children: [
+                              Container(
+                                width: 10,
+                                height: 10,
+                                decoration: BoxDecoration(
+                                  color: theme.colorScheme.error,
+                                  shape: BoxShape.circle,
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Text(
+                                  'در حال شنیدن صدا... برای ارسال دکمه ارسال را بزنید',
+                                  style: theme.textTheme.labelMedium?.copyWith(
+                                    color: theme.colorScheme.error,
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
+                              ),
+                              TextButton(
+                                onPressed: _cancelVoice,
+                                child: const Text(AppStrings.cancelButton),
+                              ),
+                            ],
                           ),
                         ),
-                      ),
-                      const SizedBox(width: 8),
-                      FloatingActionButton.small(
-                        onPressed: _isSending ? null : () => _send(),
-                        child: const Icon(Icons.send_rounded),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: TextField(
+                              controller: _inputController,
+                              minLines: 1,
+                              maxLines: 4,
+                              onSubmitted: (_) => _send(),
+                              decoration: InputDecoration(
+                                hintText: AppStrings.aiAgentInputHint,
+                                filled: true,
+                                fillColor: theme
+                                    .colorScheme.surfaceContainerHighest
+                                    .withValues(alpha: 0.5),
+                                border: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(22),
+                                  borderSide: BorderSide.none,
+                                ),
+                                contentPadding: const EdgeInsets.symmetric(
+                                  horizontal: 16,
+                                  vertical: 10,
+                                ),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          if (_isListening)
+                            FloatingActionButton.small(
+                              onPressed: () =>
+                                  _toggleTelegramVoice(autoSendOnStop: true),
+                              backgroundColor: theme.colorScheme.error,
+                              tooltip: 'توقف و ارسال صدا',
+                              child: const Icon(Icons.send_rounded),
+                            )
+                          else if (_hasText)
+                            FloatingActionButton.small(
+                              onPressed: _isSending ? null : () => _send(),
+                              tooltip: 'ارسال',
+                              child: const Icon(Icons.send_rounded),
+                            )
+                          else
+                            FloatingActionButton.small(
+                              onPressed: _isSending
+                                  ? null
+                                  : () => _toggleTelegramVoice(
+                                        autoSendOnStop: true,
+                                      ),
+                              tooltip: AppStrings.voiceInputLabel,
+                              child: const Icon(Icons.mic_rounded),
+                            ),
+                        ],
                       ),
                     ],
                   ),

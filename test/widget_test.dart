@@ -235,8 +235,9 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text(AppStrings.aiAgentTitle), findsOneWidget);
     expect(find.text(AppStrings.aiNoKeyWarning), findsOneWidget);
+    expect(find.byTooltip(AppStrings.voiceInputLabel), findsOneWidget);
 
-    // Open AI Settings via key button, enter API key + custom model, save, and go back
+    // Open AI Settings via key button, enter API key + manual model, save, and go back
     await tester.tap(find.byIcon(Icons.key_rounded));
     await tester.pumpAndSettle();
     await tester.tap(find.byIcon(Icons.edit_outlined).first);
@@ -246,11 +247,9 @@ void main() {
       'sk-live-test-123',
     );
     await tester.enterText(
-      find.widgetWithText(TextField, AppStrings.addCustomModelHint),
+      find.widgetWithText(TextField, AppStrings.modelNameLabel),
       'gpt-custom-pro',
     );
-    await tester.tap(find.text(AppStrings.addModelButton));
-    await tester.pumpAndSettle();
     await tester.tap(find.text(AppStrings.saveButton));
     await tester.pumpAndSettle();
 
