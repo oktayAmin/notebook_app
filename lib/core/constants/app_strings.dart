@@ -184,4 +184,11 @@ abstract final class AppStrings {
   static const String aiPromptInsights = 'مهم‌ترین نکات یادداشت‌هام چیه؟';
   static const String undoTooltip = 'بازگشت (Undo)';
   static const String redoTooltip = 'انجام مجدد (Redo)';
+  static const String fetchModelsButton = 'دریافت مدل‌ها از API Key';
+  static const String fetchingModelsLabel = 'در حال دریافت...';
+  static const String fetchedModelsSuccess = 'مدل‌های فعال از سرور دریافت شدند';
+  static const String newChatTooltip = 'گفتگوی جدید';
+  static const String chatHistoryTitle = 'لیست گفتگوها';
+  static const String emptyChatHistory = 'هنوز گفتگویی ذخیره نشده است';
+  static const String deleteChatTooltip = 'حذف گفتگو';
 }

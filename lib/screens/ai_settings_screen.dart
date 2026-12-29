@@ -3,21 +3,24 @@ import 'package:flutter/material.dart';
 
 import '../core/constants/app_strings.dart';
 import '../models/ai_config.dart';
+import '../services/model_fetcher_service.dart';
 import '../widgets/app_buttons.dart';
 import '../widgets/app_dialogs.dart';
 
 /// Settings screen for configuring GPT (OpenAI), Claude (Anthropic),
 /// Gemini (Google), and Custom OpenAI-compatible API providers,
-/// including selectable model lists and adding custom model names.
+/// with live model fetching from the API Key and custom model entry.
 class AiSettingsScreen extends StatelessWidget {
   const AiSettingsScreen({
     super.key,
     required this.aiSettingsListenable,
     required this.onAiSettingsChanged,
+    this.modelFetcher,
   });
 
   final ValueListenable<AiSettings> aiSettingsListenable;
   final ValueChanged<AiSettings> onAiSettingsChanged;
+  final ModelFetcherService? modelFetcher;
 
   Future<void> _editProvider(
     BuildContext context,
@@ -28,10 +31,14 @@ class AiSettingsScreen extends StatelessWidget {
     final keyController = TextEditingController(text: existing.apiKey);
     final newModelController = TextEditingController();
     final urlController = TextEditingController(text: existing.effectiveBaseUrl);
+    final fetcher = modelFetcher ?? ModelFetcherService();
 
     var selectedModel = existing.effectiveModel;
     var customModels = List<String>.from(existing.customModels);
     var obscureKey = true;
+    var isFetching = false;
+    String? fetchMessage;
+    var fetchError = false;
 
     List<String> buildModels() {
       final all = <String>[...existing.presetModels];
@@ -66,6 +73,39 @@ class AiSettingsScreen extends StatelessWidget {
             });
           }
 
+          Future<void> fetchFromApi() async {
+            setDialogState(() {
+              isFetching = true;
+              fetchMessage = null;
+              fetchError = false;
+            });
+            try {
+              final fetched = await fetcher.fetchModels(
+                existing.copyWith(
+                  apiKey: keyController.text.trim(),
+                  baseUrl: urlController.text.trim(),
+                ),
+              );
+              setDialogState(() {
+                customModels = [
+                  ...fetched,
+                  ...customModels.where((m) => !fetched.contains(m)),
+                ];
+                selectedModel = fetched.first;
+                isFetching = false;
+                fetchMessage =
+                    '${AppStrings.fetchedModelsSuccess} (${fetched.length})';
+                fetchError = false;
+              });
+            } catch (e) {
+              setDialogState(() {
+                isFetching = false;
+                fetchMessage = e.toString().replaceFirst('Exception: ', '');
+                fetchError = true;
+              });
+            }
+          }
+
           return AppDialogShell(
             title: existing.displayName,
             icon: Icons.smart_toy_rounded,
@@ -93,7 +133,29 @@ class AiSettingsScreen extends StatelessWidget {
                       ),
                     ),
                   ),
-                  const SizedBox(height: 14),
+                  const SizedBox(height: 10),
+                  AppButton(
+                    label: isFetching
+                        ? AppStrings.fetchingModelsLabel
+                        : AppStrings.fetchModelsButton,
+                    icon: Icons.cloud_download_outlined,
+                    variant: AppButtonVariant.secondary,
+                    compact: true,
+                    onPressed: isFetching ? null : fetchFromApi,
+                  ),
+                  if (fetchMessage != null) ...[
+                    const SizedBox(height: 6),
+                    Text(
+                      fetchMessage!,
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        color: fetchError
+                            ? theme.colorScheme.error
+                            : Colors.green.shade700,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: 12),
                   Text(
                     AppStrings.modelListLabel,
                     style: theme.textTheme.labelLarge?.copyWith(
@@ -140,7 +202,7 @@ class AiSettingsScreen extends StatelessWidget {
                           onSubmitted: (_) => addCustomModel(),
                           decoration: const InputDecoration(
                             labelText: AppStrings.addCustomModelHint,
-                            hintText: 'gpt-4.1 / claude-sonnet-4...',
+                            hintText: 'gemini-2.5-flash / gpt-4.1...',
                             border: OutlineInputBorder(),
                             isDense: true,
                           ),

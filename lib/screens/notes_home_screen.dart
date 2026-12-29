@@ -9,6 +9,7 @@ import '../models/app_settings.dart';
 import '../models/note.dart';
 import '../models/note_block.dart';
 import '../services/ai_agent_service.dart';
+import '../services/ai_chat_storage.dart';
 import '../services/app_lock_service.dart';
 import '../services/backup_service.dart';
 import '../services/note_storage.dart';
@@ -155,8 +156,10 @@ class _NotesHomeScreenState extends State<NotesHomeScreen> {
       MaterialPageRoute(
         builder: (_) => AiAgentScreen(
           notes: _notes,
+          onNotesUpdated: _persistNotes,
           aiSettingsListenable: widget.aiSettingsListenable,
           agentService: widget.aiAgentService ?? AiAgentService(),
+          chatStorage: AiChatStorage(),
           onOpenAiSettings: () {
             Navigator.of(context).push(
               MaterialPageRoute(

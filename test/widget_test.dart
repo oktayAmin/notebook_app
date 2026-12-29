@@ -7,14 +7,17 @@ import 'package:http/testing.dart';
 import 'package:notebook_app/core/constants/app_strings.dart';
 import 'package:notebook_app/core/utils/jalali_date.dart';
 import 'package:notebook_app/main.dart';
+import 'package:notebook_app/models/ai_chat_session.dart';
 import 'package:notebook_app/models/ai_config.dart';
 import 'package:notebook_app/models/app_settings.dart';
 import 'package:notebook_app/models/note.dart';
 import 'package:notebook_app/models/note_block.dart';
 import 'package:notebook_app/services/ai_agent_service.dart';
+import 'package:notebook_app/services/ai_chat_storage.dart';
 import 'package:notebook_app/services/ai_settings_storage.dart';
 import 'package:notebook_app/services/app_lock_service.dart';
 import 'package:notebook_app/services/backup_service.dart';
+import 'package:notebook_app/services/model_fetcher_service.dart';
 import 'package:notebook_app/services/note_storage.dart';
 import 'package:notebook_app/services/settings_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -82,10 +85,11 @@ void main() {
     expect(restored.settings?.fontId, 'sahel');
   });
 
-  test('AiSettingsStorage and AiAgentService work with OpenAI, Claude, Gemini',
+  test('ModelFetcherService, AiChatStorage, and AiAgentService actions work',
       () async {
     final prefs = await SharedPreferences.getInstance();
     final aiStorage = AiSettingsStorage(prefs);
+    final chatStorage = AiChatStorage(prefs);
 
     final aiSettings = AiSettings(
       activeProvider: AiProviderType.gemini,
@@ -111,6 +115,24 @@ void main() {
     );
 
     final mockClient = MockClient((request) async {
+      if (request.method == 'GET' &&
+          request.url.path.endsWith('/v1beta/models')) {
+        return http.Response(
+          jsonEncode({
+            'models': [
+              {
+                'name': 'models/gemini-2.5-flash',
+                'supportedGenerationMethods': ['generateContent'],
+              },
+              {
+                'name': 'models/gemini-2.5-pro',
+                'supportedGenerationMethods': ['generateContent'],
+              },
+            ],
+          }),
+          200,
+        );
+      }
       if (request.url.host.contains('generativelanguage.googleapis.com')) {
         return http.Response(
           jsonEncode({
@@ -118,7 +140,10 @@ void main() {
               {
                 'content': {
                   'parts': [
-                    {'text': 'بر اساس یادداشت شما، روند کارها عالی است.'},
+                    {
+                      'text':
+                          'یادداشت خرید ساخته شد.\n<actions>[{"type":"create_note","title":"خرید امروز","category":"خرید","blocks":[{"type":"checklist","text":"شیر","isChecked":false}]}]</actions>',
+                    },
                   ],
                 },
               },
@@ -131,22 +156,38 @@ void main() {
       return http.Response('Not found', 404);
     });
 
+    final fetcher = ModelFetcherService(client: mockClient);
+    final liveModels = await fetcher.fetchModels(loadedAi.activeConfig);
+    expect(liveModels, containsAll(['gemini-2.5-flash', 'gemini-2.5-pro']));
+
     final agent = AiAgentService(client: mockClient);
-    final reply = await agent.askAgent(
+    final response = await agent.askAgent(
       config: loadedAi.activeConfig,
-      notes: [
-        Note(
-          id: '1',
-          title: 'گزارش هفتگی',
-          content: 'تسک اول انجام شد',
-          createdAt: DateTime(2026, 12, 28),
-          updatedAt: DateTime(2026, 12, 28),
-        ),
-      ],
+      notes: const [],
       history: const [],
-      question: 'روند کارها چطوره؟',
+      question: 'یه یادداشت خرید با شیر بساز',
     );
-    expect(reply, contains('بر اساس یادداشت شما'));
+    expect(response.reply, contains('یادداشت خرید ساخته شد'));
+    expect(response.actions, hasLength(1));
+
+    final applied = agent.applyActions(const [], response.actions);
+    expect(applied.notes, hasLength(1));
+    expect(applied.notes.first.title, 'خرید امروز');
+    expect(applied.notes.first.category, 'خرید');
+
+    await chatStorage.saveSessions([
+      AiChatSession(
+        id: 'c1',
+        title: 'گفتگوی اول',
+        updatedAt: DateTime(2026, 12, 29),
+        messages: const [
+          AiChatMessage(isUser: true, text: 'سلام'),
+        ],
+      ),
+    ]);
+    final loadedChats = await chatStorage.loadSessions();
+    expect(loadedChats, hasLength(1));
+    expect(loadedChats.first.title, 'گفتگوی اول');
   });
 
   testWidgets('NotebookApp shows Dribbble home, creates block note, opens AI Agent',
