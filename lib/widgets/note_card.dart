@@ -6,11 +6,12 @@ import '../core/constants/app_strings.dart';
 import '../core/utils/jalali_date.dart';
 import '../models/app_settings.dart';
 import '../models/note.dart';
-import 'app_buttons.dart';
+import '../models/note_block.dart';
 import 'app_dialogs.dart';
 
-/// Dribbble-inspired pastel note card with category pill, checklist progress,
-/// image thumbnails, Jalali date, and direct Pin & Delete buttons.
+/// Dribbble-inspired pastel note card with inline checklist preview,
+/// metadata row (date, checklist count, image count), category pill,
+/// and clean Pin/Delete icons.
 class NoteCard extends StatelessWidget {
   const NoteCard({
     super.key,
@@ -49,21 +50,31 @@ class NoteCard extends StatelessWidget {
       defaultBgId: settings.noteBgId,
     );
     final formattedDate = JalaliDateFormatter.formatFull(note.updatedAt);
-    final preview = note.previewText;
+    final blocks = note.effectiveBlocks;
+    final checklistBlocks =
+        blocks.where((b) => b.type == NoteBlockType.checklist).take(2).toList();
+    final textBlocks = blocks
+        .where(
+          (b) =>
+              b.type != NoteBlockType.checklist &&
+              b.type != NoteBlockType.image &&
+              b.type != NoteBlockType.divider &&
+              b.text.trim().isNotEmpty,
+        )
+        .toList();
     final images = note.allImagePaths;
     final stats = note.checklistStats;
 
     return Card(
       color: cardColor,
-      elevation: 1,
-      shadowColor: Colors.black.withValues(alpha: 0.08),
+      elevation: 0,
       margin: EdgeInsets.zero,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(22),
         side: BorderSide(
           color: note.isPinned
-              ? theme.colorScheme.primary.withValues(alpha: 0.5)
-              : theme.colorScheme.outlineVariant.withValues(alpha: 0.45),
+              ? theme.colorScheme.primary.withValues(alpha: 0.55)
+              : theme.colorScheme.outlineVariant.withValues(alpha: 0.32),
           width: note.isPinned ? 1.5 : 1,
         ),
       ),
@@ -97,42 +108,90 @@ class NoteCard extends StatelessWidget {
                     )
                   else
                     const Spacer(),
-                  const SizedBox(width: 8),
-                  AppActionChipButton(
-                    icon: note.isPinned
-                        ? Icons.push_pin
-                        : Icons.push_pin_outlined,
+                  IconButton(
+                    icon: Icon(
+                      note.isPinned
+                          ? Icons.push_pin_rounded
+                          : Icons.push_pin_outlined,
+                      size: 18,
+                      color: note.isPinned
+                          ? theme.colorScheme.primary
+                          : theme.colorScheme.onSurfaceVariant,
+                    ),
                     tooltip: note.isPinned
                         ? AppStrings.unpinAction
                         : AppStrings.pinAction,
-                    isActive: note.isPinned,
-                    onTap: onTogglePin,
+                    visualDensity: VisualDensity.compact,
+                    constraints:
+                        const BoxConstraints(minWidth: 32, minHeight: 32),
+                    padding: EdgeInsets.zero,
+                    onPressed: onTogglePin,
                   ),
-                  const SizedBox(width: 6),
-                  AppActionChipButton(
-                    icon: Icons.delete_outline_rounded,
+                  IconButton(
+                    icon: Icon(
+                      Icons.delete_outline_rounded,
+                      size: 19,
+                      color: theme.colorScheme.error.withValues(alpha: 0.85),
+                    ),
                     tooltip: AppStrings.deleteAction,
-                    isDestructive: true,
-                    onTap: onDelete,
+                    visualDensity: VisualDensity.compact,
+                    constraints:
+                        const BoxConstraints(minWidth: 32, minHeight: 32),
+                    padding: EdgeInsets.zero,
+                    onPressed: onDelete,
                   ),
                 ],
               ),
-              if (preview.isNotEmpty) ...[
-                const SizedBox(height: 8),
+              if (checklistBlocks.isNotEmpty) ...[
+                const SizedBox(height: 6),
+                for (final item in checklistBlocks)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 3),
+                    child: Row(
+                      children: [
+                        Icon(
+                          item.isChecked
+                              ? Icons.check_box_rounded
+                              : Icons.check_box_outline_blank_rounded,
+                          size: 16,
+                          color: item.isChecked
+                              ? theme.colorScheme.primary
+                              : theme.colorScheme.onSurfaceVariant,
+                        ),
+                        const SizedBox(width: 6),
+                        Expanded(
+                          child: Text(
+                            item.text,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              decoration: item.isChecked
+                                  ? TextDecoration.lineThrough
+                                  : null,
+                              color: theme.colorScheme.onSurfaceVariant,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+              ],
+              if (textBlocks.isNotEmpty) ...[
+                const SizedBox(height: 4),
                 Text(
-                  preview,
-                  maxLines: 3,
+                  textBlocks.map((b) => b.text.trim()).join('\n'),
+                  maxLines: checklistBlocks.isEmpty ? 2 : 1,
                   overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.bodyMedium?.copyWith(
+                  style: theme.textTheme.bodySmall?.copyWith(
                     color: theme.colorScheme.onSurfaceVariant,
-                    height: 1.55,
+                    height: 1.5,
                   ),
                 ),
               ],
               if (images.isNotEmpty) ...[
                 const SizedBox(height: 10),
                 SizedBox(
-                  height: 54,
+                  height: 48,
                   child: ListView.separated(
                     scrollDirection: Axis.horizontal,
                     itemCount: images.length,
@@ -140,21 +199,21 @@ class NoteCard extends StatelessWidget {
                     itemBuilder: (context, index) {
                       final file = File(images[index]);
                       return ClipRRect(
-                        borderRadius: BorderRadius.circular(12),
+                        borderRadius: BorderRadius.circular(10),
                         child: file.existsSync()
                             ? Image.file(
                                 file,
-                                width: 54,
-                                height: 54,
+                                width: 48,
+                                height: 48,
                                 fit: BoxFit.cover,
                               )
                             : Container(
-                                width: 54,
-                                height: 54,
+                                width: 48,
+                                height: 48,
                                 color: theme.colorScheme.surfaceContainerHighest,
                                 child: const Icon(
                                   Icons.image_outlined,
-                                  size: 22,
+                                  size: 20,
                                 ),
                               ),
                       );
@@ -165,25 +224,13 @@ class NoteCard extends StatelessWidget {
               const SizedBox(height: 12),
               Row(
                 children: [
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 4,
+                  if (settings.showDateTime) ...[
+                    Icon(
+                      Icons.calendar_today_outlined,
+                      size: 13,
+                      color: theme.colorScheme.onSurfaceVariant,
                     ),
-                    decoration: BoxDecoration(
-                      color: theme.colorScheme.surface.withValues(alpha: 0.78),
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    child: Text(
-                      note.category,
-                      style: theme.textTheme.labelSmall?.copyWith(
-                        fontWeight: FontWeight.bold,
-                        color: theme.colorScheme.primary,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  if (settings.showDateTime)
+                    const SizedBox(width: 4),
                     Expanded(
                       child: Text(
                         formattedDate,
@@ -193,14 +240,14 @@ class NoteCard extends StatelessWidget {
                           color: theme.colorScheme.onSurfaceVariant,
                         ),
                       ),
-                    )
-                  else
+                    ),
+                  ] else
                     const Spacer(),
                   if (stats.total > 0) ...[
                     Icon(
                       Icons.check_circle_outline_rounded,
                       size: 14,
-                      color: theme.colorScheme.primary,
+                      color: theme.colorScheme.onSurfaceVariant,
                     ),
                     const SizedBox(width: 3),
                     Text(
@@ -208,8 +255,7 @@ class NoteCard extends StatelessWidget {
                         '${stats.done}/${stats.total}',
                       ),
                       style: theme.textTheme.labelSmall?.copyWith(
-                        color: theme.colorScheme.primary,
-                        fontWeight: FontWeight.bold,
+                        color: theme.colorScheme.onSurfaceVariant,
                       ),
                     ),
                   ],
@@ -218,7 +264,7 @@ class NoteCard extends StatelessWidget {
                     Icon(
                       Icons.image_outlined,
                       size: 14,
-                      color: theme.colorScheme.primary,
+                      color: theme.colorScheme.onSurfaceVariant,
                     ),
                     const SizedBox(width: 3),
                     Text(
@@ -226,11 +272,33 @@ class NoteCard extends StatelessWidget {
                         images.length.toString(),
                       ),
                       style: theme.textTheme.labelSmall?.copyWith(
-                        color: theme.colorScheme.primary,
-                        fontWeight: FontWeight.bold,
+                        color: theme.colorScheme.onSurfaceVariant,
                       ),
                     ),
                   ],
+                ],
+              ),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 6,
+                children: [
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 4,
+                    ),
+                    decoration: BoxDecoration(
+                      color: theme.colorScheme.surface.withValues(alpha: 0.85),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Text(
+                      note.category,
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        fontWeight: FontWeight.bold,
+                        color: theme.colorScheme.onSurface,
+                      ),
+                    ),
+                  ),
                 ],
               ),
             ],

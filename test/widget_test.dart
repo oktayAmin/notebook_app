@@ -93,6 +93,8 @@ void main() {
         AiProviderType.openai: const AiProviderConfig(
           type: AiProviderType.openai,
           apiKey: 'sk-test',
+          model: 'gpt-4.1',
+          customModels: ['my-custom-gpt'],
         ),
         AiProviderType.gemini: const AiProviderConfig(
           type: AiProviderType.gemini,
@@ -103,7 +105,10 @@ void main() {
     await aiStorage.save(aiSettings);
     final loadedAi = await aiStorage.load();
     expect(loadedAi.activeProvider, AiProviderType.gemini);
-    expect(loadedAi.configFor(AiProviderType.openai).apiKey, 'sk-test');
+    expect(
+      loadedAi.configFor(AiProviderType.openai).availableModels,
+      containsAll(['gpt-4o-mini', 'gpt-4.1', 'my-custom-gpt']),
+    );
 
     final mockClient = MockClient((request) async {
       if (request.url.host.contains('generativelanguage.googleapis.com')) {
@@ -190,7 +195,7 @@ void main() {
     expect(find.text(AppStrings.aiAgentTitle), findsOneWidget);
     expect(find.text(AppStrings.aiNoKeyWarning), findsOneWidget);
 
-    // Open AI Settings via key button, enter API key, save, and go back
+    // Open AI Settings via key button, enter API key + custom model, save, and go back
     await tester.tap(find.byIcon(Icons.key_rounded));
     await tester.pumpAndSettle();
     await tester.tap(find.byIcon(Icons.edit_outlined).first);
@@ -199,9 +204,17 @@ void main() {
       find.widgetWithText(TextField, AppStrings.apiKeyLabel),
       'sk-live-test-123',
     );
+    await tester.enterText(
+      find.widgetWithText(TextField, AppStrings.addCustomModelHint),
+      'gpt-custom-pro',
+    );
+    await tester.tap(find.text(AppStrings.addModelButton));
+    await tester.pumpAndSettle();
     await tester.tap(find.text(AppStrings.saveButton));
     await tester.pumpAndSettle();
+
     expect(find.text(AppStrings.aiConfiguredBadge), findsOneWidget);
+    expect(find.text('gpt-custom-pro'), findsWidgets);
 
     await tester.tap(find.byTooltip(AppStrings.backAndSaveTooltip));
     await tester.pumpAndSettle();

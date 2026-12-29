@@ -263,15 +263,21 @@ class _NotesHomeScreenState extends State<NotesHomeScreen> {
     return Scaffold(
       backgroundColor: listBgColor,
       appBar: AppBar(
+        backgroundColor: listBgColor,
+        foregroundColor: theme.colorScheme.onSurface,
+        elevation: 0,
+        scrolledUnderElevation: 0,
+        iconTheme: IconThemeData(color: theme.colorScheme.onSurface),
+        titleTextStyle: theme.textTheme.titleLarge?.copyWith(
+          color: theme.colorScheme.onSurface,
+          fontWeight: FontWeight.bold,
+        ),
         title: _isSearching
             ? TextField(
                 controller: _searchController,
                 autofocus: true,
-                style: const TextStyle(color: Colors.white),
-                cursorColor: Colors.white,
                 decoration: const InputDecoration(
                   hintText: AppStrings.searchHint,
-                  hintStyle: TextStyle(color: Colors.white70),
                   border: InputBorder.none,
                 ),
                 onChanged: (value) => setState(() => _searchQuery = value),
@@ -282,20 +288,38 @@ class _NotesHomeScreenState extends State<NotesHomeScreen> {
                   Text(
                     AppStrings.welcomeHeader,
                     style: theme.textTheme.labelSmall?.copyWith(
-                      color: Colors.white.withValues(alpha: 0.85),
+                      color: theme.colorScheme.onSurfaceVariant,
                     ),
                   ),
                   const Text(AppStrings.appName),
                 ],
               ),
         actions: [
-          IconButton(
-            icon: const Icon(Icons.auto_awesome_rounded),
-            tooltip: AppStrings.navAiAgent,
-            onPressed: _openAiAgent,
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 4),
+            child: CircleAvatar(
+              radius: 18,
+              backgroundColor: Colors.amber.shade600,
+              child: IconButton(
+                icon: const Icon(
+                  Icons.auto_awesome_rounded,
+                  color: Colors.white,
+                  size: 18,
+                ),
+                tooltip: AppStrings.navAiAgent,
+                onPressed: _openAiAgent,
+              ),
+            ),
           ),
           IconButton(
-            icon: Icon(_isSearching ? Icons.close : Icons.search),
+            icon: Icon(
+              _onlyPinned ? Icons.filter_list_off : Icons.filter_list_rounded,
+            ),
+            tooltip: AppStrings.navPinned,
+            onPressed: () => setState(() => _onlyPinned = !_onlyPinned),
+          ),
+          IconButton(
+            icon: Icon(_isSearching ? Icons.close : Icons.search_rounded),
             tooltip: _isSearching
                 ? AppStrings.closeSearchTooltip
                 : AppStrings.searchTooltip,
@@ -310,11 +334,6 @@ class _NotesHomeScreenState extends State<NotesHomeScreen> {
                 }
               });
             },
-          ),
-          IconButton(
-            icon: const Icon(Icons.settings_outlined),
-            tooltip: AppStrings.settingsTooltip,
-            onPressed: _openSettings,
           ),
         ],
       ),
@@ -336,16 +355,24 @@ class _NotesHomeScreenState extends State<NotesHomeScreen> {
                 return ChoiceChip(
                   label: Text('$cat ($count)'),
                   selected: isSelected,
+                  showCheckmark: false,
                   onSelected: (_) => setState(() => _selectedCategory = cat),
-                  selectedColor: theme.colorScheme.primary,
+                  selectedColor: theme.colorScheme.onSurface,
+                  backgroundColor: theme.colorScheme.surface,
+                  side: BorderSide(
+                    color: isSelected
+                        ? theme.colorScheme.onSurface
+                        : theme.colorScheme.outlineVariant
+                            .withValues(alpha: 0.6),
+                  ),
                   labelStyle: theme.textTheme.labelMedium?.copyWith(
                     color: isSelected
-                        ? Colors.white
+                        ? theme.colorScheme.surface
                         : theme.colorScheme.onSurface,
                     fontWeight: FontWeight.bold,
                   ),
                   shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(20),
+                    borderRadius: BorderRadius.circular(22),
                   ),
                 );
               },

@@ -164,6 +164,9 @@ abstract final class AppStrings {
   static const String activeAiProviderTitle = 'سرویس‌دهنده فعال';
   static const String apiKeyLabel = 'کلید API (API Key)';
   static const String modelNameLabel = 'نام مدل (Model)';
+  static const String modelListLabel = 'انتخاب از لیست مدل‌ها';
+  static const String addCustomModelHint = 'افزودن مدل جدید با نام';
+  static const String addModelButton = 'افزودن';
   static const String baseUrlLabel = 'آدرس سرور (Base URL)';
   static const String aiConfiguredBadge = 'متصل';
   static const String aiNotConfiguredBadge = 'نیاز به کلید';
@@ -179,4 +182,6 @@ abstract final class AppStrings {
   static const String aiPromptSummary = 'خلاصه روند یادداشت‌های من چیه؟';
   static const String aiPromptTodo = 'کارهای انجام‌نشده چک‌لیست‌ها چین؟';
   static const String aiPromptInsights = 'مهم‌ترین نکات یادداشت‌هام چیه؟';
+  static const String undoTooltip = 'بازگشت (Undo)';
+  static const String redoTooltip = 'انجام مجدد (Redo)';
 }

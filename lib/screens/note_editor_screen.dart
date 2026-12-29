@@ -48,6 +48,11 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
   String? _focusedBlockId;
   bool _titleFocused = false;
   bool _hasPopped = false;
+  bool _showStyleDrawer = false;
+
+  // Simple block undo/redo history
+  final List<List<NoteBlock>> _undoStack = [];
+  final List<List<NoteBlock>> _redoStack = [];
 
   final ImagePicker _imagePicker = ImagePicker();
   final SpeechToText _speechToText = SpeechToText();
@@ -91,6 +96,38 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
       () => TextEditingController(text: block.text),
     );
     _blockFocusNodes.putIfAbsent(block.id, () => FocusNode());
+  }
+
+  void _pushUndoSnapshot() {
+    _undoStack.add(_syncedBlocks());
+    if (_undoStack.length > 25) _undoStack.removeAt(0);
+    _redoStack.clear();
+  }
+
+  void _undo() {
+    if (_undoStack.isEmpty) return;
+    _redoStack.add(_syncedBlocks());
+    final previous = _undoStack.removeLast();
+    setState(() {
+      _blocks = previous;
+      for (final b in _blocks) {
+        _ensureBlockControllers(b);
+        _blockControllers[b.id]?.text = b.text;
+      }
+    });
+  }
+
+  void _redo() {
+    if (_redoStack.isEmpty) return;
+    _undoStack.add(_syncedBlocks());
+    final next = _redoStack.removeLast();
+    setState(() {
+      _blocks = next;
+      for (final b in _blocks) {
+        _ensureBlockControllers(b);
+        _blockControllers[b.id]?.text = b.text;
+      }
+    });
   }
 
   @override
@@ -323,6 +360,7 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
   }
 
   void _addBlock(NoteBlockType type, {String? imagePath, String text = ''}) {
+    _pushUndoSnapshot();
     final newBlock = NoteBlock(
       id: '${_newId()}_${_blocks.length}',
       type: type,
@@ -366,68 +404,8 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
     }
   }
 
-  Future<void> _showAddBlockSheet() async {
-    final selected = await showDialog<NoteBlockType>(
-      context: context,
-      builder: (_) => AppDialogShell(
-        title: AppStrings.addBlockLabel,
-        icon: Icons.widgets_rounded,
-        content: Wrap(
-          spacing: 10,
-          runSpacing: 10,
-          children: [
-            AppActionChipButton(
-              icon: Icons.notes_rounded,
-              label: AppStrings.blockParagraph,
-              onTap: () => Navigator.of(context).pop(NoteBlockType.paragraph),
-            ),
-            AppActionChipButton(
-              icon: Icons.title_rounded,
-              label: AppStrings.blockHeading,
-              onTap: () => Navigator.of(context).pop(NoteBlockType.heading),
-            ),
-            AppActionChipButton(
-              icon: Icons.checklist_rounded,
-              label: AppStrings.blockChecklist,
-              onTap: () => Navigator.of(context).pop(NoteBlockType.checklist),
-            ),
-            AppActionChipButton(
-              icon: Icons.add_photo_alternate_rounded,
-              label: AppStrings.blockImage,
-              onTap: () => Navigator.of(context).pop(NoteBlockType.image),
-            ),
-            AppActionChipButton(
-              icon: Icons.format_quote_rounded,
-              label: AppStrings.blockQuote,
-              onTap: () => Navigator.of(context).pop(NoteBlockType.quote),
-            ),
-            AppActionChipButton(
-              icon: Icons.horizontal_rule_rounded,
-              label: AppStrings.blockDivider,
-              onTap: () => Navigator.of(context).pop(NoteBlockType.divider),
-            ),
-          ],
-        ),
-        actions: [
-          AppButton(
-            label: AppStrings.cancelButton,
-            variant: AppButtonVariant.ghost,
-            compact: true,
-            onPressed: () => Navigator.of(context).pop(),
-          ),
-        ],
-      ),
-    );
-
-    if (selected == null || !mounted) return;
-    if (selected == NoteBlockType.image) {
-      await _pickImageBlock();
-    } else {
-      _addBlock(selected);
-    }
-  }
-
   void _insertTimestamp() {
+    _pushUndoSnapshot();
     final stamp = JalaliDateFormatter.formatFull(DateTime.now());
     final target = _resolveVoiceTarget();
     final text = target.text;
@@ -444,6 +422,7 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
   void _moveBlock(int index, int delta) {
     final target = index + delta;
     if (target < 0 || target >= _blocks.length) return;
+    _pushUndoSnapshot();
     setState(() {
       final item = _blocks.removeAt(index);
       _blocks.insert(target, item);
@@ -451,6 +430,7 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
   }
 
   void _removeBlock(int index) {
+    _pushUndoSnapshot();
     final removed = _blocks[index];
     setState(() {
       _blocks.removeAt(index);
@@ -513,28 +493,48 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
         backgroundColor: backgroundColor,
         appBar: AppBar(
           automaticallyImplyLeading: false,
-          title: Text(
-            _isEditing
-                ? AppStrings.editNoteTitle
-                : AppStrings.createNoteTitle,
+          backgroundColor: backgroundColor,
+          foregroundColor: theme.colorScheme.onSurface,
+          elevation: 0,
+          scrolledUnderElevation: 0,
+          iconTheme: IconThemeData(color: theme.colorScheme.onSurface),
+          titleSpacing: 8,
+          title: Row(
+            children: [
+              IconButton(
+                icon: const Icon(Icons.check_rounded),
+                tooltip: AppStrings.saveTooltip,
+                onPressed: _saveAndClose,
+              ),
+              IconButton(
+                icon: const Icon(Icons.share_outlined, size: 20),
+                tooltip: AppStrings.shareAction,
+                onPressed: _shareNote,
+              ),
+              if (_isEditing)
+                IconButton(
+                  icon: Icon(
+                    Icons.delete_outline_rounded,
+                    size: 21,
+                    color: theme.colorScheme.error,
+                  ),
+                  tooltip: AppStrings.deleteAction,
+                  onPressed: _confirmDelete,
+                ),
+              const Spacer(),
+              IconButton(
+                icon: const Icon(Icons.undo_rounded, size: 20),
+                tooltip: AppStrings.undoTooltip,
+                onPressed: _undoStack.isNotEmpty ? _undo : null,
+              ),
+              IconButton(
+                icon: const Icon(Icons.redo_rounded, size: 20),
+                tooltip: AppStrings.redoTooltip,
+                onPressed: _redoStack.isNotEmpty ? _redo : null,
+              ),
+            ],
           ),
           actions: [
-            IconButton(
-              icon: const Icon(Icons.share),
-              tooltip: AppStrings.shareAction,
-              onPressed: _shareNote,
-            ),
-            if (_isEditing)
-              IconButton(
-                icon: const Icon(Icons.delete_outline),
-                tooltip: AppStrings.deleteAction,
-                onPressed: _confirmDelete,
-              ),
-            IconButton(
-              icon: const Icon(Icons.check),
-              tooltip: AppStrings.saveTooltip,
-              onPressed: _saveAndClose,
-            ),
             IconButton(
               icon: const Icon(Icons.arrow_back),
               tooltip: AppStrings.backAndSaveTooltip,
@@ -542,14 +542,6 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
             ),
           ],
         ),
-        floatingActionButton: FloatingActionButton(
-          onPressed: _toggleVoiceInput,
-          tooltip: AppStrings.voiceInputLabel,
-          backgroundColor:
-              _isListening ? theme.colorScheme.error : theme.colorScheme.primary,
-          child: Icon(_isListening ? Icons.stop_rounded : Icons.mic_rounded),
-        ),
-        floatingActionButtonLocation: FloatingActionButtonLocation.endFloat,
         body: SafeArea(
           child: Column(
             children: [
@@ -587,37 +579,109 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
                     ),
                   ),
                 ),
-              Expanded(
-                child: ListView(
-                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 90),
-                  children: [
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Text(
-                          AppStrings.noteTitleLabel,
-                          style: theme.textTheme.labelMedium?.copyWith(
-                            color: theme.colorScheme.primary,
-                            fontWeight: FontWeight.bold,
-                          ),
+              if (_showStyleDrawer)
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
+                  decoration: BoxDecoration(
+                    color: theme.colorScheme.surface.withValues(alpha: 0.9),
+                    border: Border(
+                      bottom: BorderSide(
+                        color: theme.colorScheme.outlineVariant
+                            .withValues(alpha: 0.4),
+                      ),
+                    ),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      SingleChildScrollView(
+                        scrollDirection: Axis.horizontal,
+                        child: Row(
+                          children: [
+                            for (final cat in AppThemePresets.noteCategories)
+                              Padding(
+                                padding: const EdgeInsets.only(left: 6),
+                                child: ChoiceChip(
+                                  label: Text(cat),
+                                  selected: _category == cat,
+                                  visualDensity: VisualDensity.compact,
+                                  onSelected: (_) =>
+                                      setState(() => _category = cat),
+                                ),
+                              ),
+                          ],
                         ),
-                        if (widget.settings.showTitleCharCount)
-                          ValueListenableBuilder<TextEditingValue>(
-                            valueListenable: _titleController,
-                            builder: (context, value, _) {
-                              final count = JalaliDateFormatter.toPersianDigits(
-                                value.text.length.toString(),
-                              );
-                              return Text(
-                                '${AppStrings.titleCharCountPrefix}$count',
-                                style: theme.textTheme.labelSmall?.copyWith(
-                                  color: theme.colorScheme.onSurfaceVariant,
+                      ),
+                      const SizedBox(height: 10),
+                      SingleChildScrollView(
+                        scrollDirection: Axis.horizontal,
+                        child: Row(
+                          children: List.generate(
+                            AppThemePresets.noteBackgrounds.length,
+                            (index) {
+                              final bg = AppThemePresets.noteBackgrounds[index];
+                              final selected = _colorIndex == index;
+                              return Padding(
+                                padding: const EdgeInsets.only(left: 10),
+                                child: InkWell(
+                                  onTap: () => setState(
+                                    () => _colorIndex = selected ? null : index,
+                                  ),
+                                  customBorder: const CircleBorder(),
+                                  child: Container(
+                                    width: 28,
+                                    height: 28,
+                                    decoration: BoxDecoration(
+                                      color: bg.resolve(theme.brightness),
+                                      shape: BoxShape.circle,
+                                      border: Border.all(
+                                        color: selected
+                                            ? theme.colorScheme.primary
+                                            : theme.colorScheme.outline
+                                                .withValues(alpha: 0.4),
+                                        width: selected ? 2.5 : 1,
+                                      ),
+                                    ),
+                                    child: selected
+                                        ? Icon(
+                                            Icons.check,
+                                            size: 14,
+                                            color: theme.colorScheme.primary,
+                                          )
+                                        : null,
+                                  ),
                                 ),
                               );
                             },
                           ),
-                      ],
-                    ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              Expanded(
+                child: ListView(
+                  padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
+                  children: [
+                    if (widget.settings.showTitleCharCount)
+                      Align(
+                        alignment: AlignmentDirectional.centerEnd,
+                        child: ValueListenableBuilder<TextEditingValue>(
+                          valueListenable: _titleController,
+                          builder: (context, value, _) {
+                            final count = JalaliDateFormatter.toPersianDigits(
+                              value.text.length.toString(),
+                            );
+                            return Text(
+                              '${AppStrings.titleCharCountPrefix}$count',
+                              style: theme.textTheme.labelSmall?.copyWith(
+                                color: theme.colorScheme.onSurfaceVariant,
+                              ),
+                            );
+                          },
+                        ),
+                      ),
                     Focus(
                       onFocusChange: (hasFocus) {
                         if (hasFocus) {
@@ -631,88 +695,20 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
                       child: TextField(
                         controller: _titleController,
                         focusNode: _titleFocusNode,
-                        style: theme.textTheme.titleLarge?.copyWith(
+                        style: theme.textTheme.headlineSmall?.copyWith(
                           fontWeight: FontWeight.bold,
                         ),
                         decoration: const InputDecoration(
                           hintText: AppStrings.noteTitleHint,
                           border: InputBorder.none,
                           isDense: true,
-                          contentPadding: EdgeInsets.symmetric(vertical: 8),
+                          contentPadding: EdgeInsets.symmetric(vertical: 6),
                         ),
                         textInputAction: TextInputAction.next,
                         maxLines: 2,
                       ),
                     ),
                     const SizedBox(height: 6),
-                    SingleChildScrollView(
-                      scrollDirection: Axis.horizontal,
-                      child: Row(
-                        children: [
-                          for (final cat in AppThemePresets.noteCategories)
-                            Padding(
-                              padding: const EdgeInsets.only(left: 6),
-                              child: ChoiceChip(
-                                label: Text(cat),
-                                selected: _category == cat,
-                                visualDensity: VisualDensity.compact,
-                                onSelected: (_) =>
-                                    setState(() => _category = cat),
-                              ),
-                            ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    SingleChildScrollView(
-                      scrollDirection: Axis.horizontal,
-                      child: Row(
-                        children: List.generate(
-                          AppThemePresets.noteBackgrounds.length,
-                          (index) {
-                            final bg = AppThemePresets.noteBackgrounds[index];
-                            final selected = _colorIndex == index;
-                            return Padding(
-                              padding: const EdgeInsets.only(left: 8),
-                              child: InkWell(
-                                onTap: () => setState(
-                                  () => _colorIndex = selected ? null : index,
-                                ),
-                                customBorder: const CircleBorder(),
-                                child: Container(
-                                  width: 26,
-                                  height: 26,
-                                  decoration: BoxDecoration(
-                                    color: bg.resolve(theme.brightness),
-                                    shape: BoxShape.circle,
-                                    border: Border.all(
-                                      color: selected
-                                          ? theme.colorScheme.primary
-                                          : theme.colorScheme.outline
-                                              .withValues(alpha: 0.4),
-                                      width: selected ? 2.5 : 1,
-                                    ),
-                                  ),
-                                  child: selected
-                                      ? Icon(
-                                          Icons.check,
-                                          size: 14,
-                                          color: theme.colorScheme.primary,
-                                        )
-                                      : null,
-                                ),
-                              ),
-                            );
-                          },
-                        ),
-                      ),
-                    ),
-                    Divider(
-                      height: 20,
-                      thickness: 1,
-                      color: theme.colorScheme.outlineVariant
-                          .withValues(alpha: 0.5),
-                    ),
                     for (var i = 0; i < _blocks.length; i++)
                       BlockEditorItem(
                         key: ValueKey(_blocks[i].id),
@@ -736,6 +732,7 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
                           _blocks[i] = _blocks[i].copyWith(text: text);
                         },
                         onToggleCheck: (checked) {
+                          _pushUndoSnapshot();
                           setState(() {
                             _blocks[i] = _blocks[i].copyWith(isChecked: checked);
                           });
@@ -749,25 +746,22 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
                             ? () => _previewImage(_blocks[i].imagePath!)
                             : null,
                       ),
-                    Align(
-                      alignment: AlignmentDirectional.centerStart,
-                      child: TextButton.icon(
-                        onPressed: () => _addBlock(NoteBlockType.checklist),
-                        icon: const Icon(Icons.add_rounded, size: 18),
-                        label: const Text(AppStrings.addNewItemLabel),
-                      ),
-                    ),
                   ],
                 ),
               ),
-              _GutenbergToolbar(
+              _DribbbleEditorToolbar(
+                isListening: _isListening,
                 isPinned: _isPinned,
-                onAddBlockTap: _showAddBlockSheet,
+                showStyleDrawer: _showStyleDrawer,
+                onVoiceTap: _toggleVoiceInput,
                 onChecklistTap: () => _addBlock(NoteBlockType.checklist),
                 onImageTap: _pickImageBlock,
                 onHeadingTap: () => _addBlock(NoteBlockType.heading),
+                onParagraphTap: () => _addBlock(NoteBlockType.paragraph),
                 onQuoteTap: () => _addBlock(NoteBlockType.quote),
                 onTimestampTap: _insertTimestamp,
+                onStyleTap: () =>
+                    setState(() => _showStyleDrawer = !_showStyleDrawer),
                 onPinTap: () => setState(() => _isPinned = !_isPinned),
               ),
             ],
@@ -778,37 +772,45 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
   }
 }
 
-class _GutenbergToolbar extends StatelessWidget {
-  const _GutenbergToolbar({
+class _DribbbleEditorToolbar extends StatelessWidget {
+  const _DribbbleEditorToolbar({
+    required this.isListening,
     required this.isPinned,
-    required this.onAddBlockTap,
+    required this.showStyleDrawer,
+    required this.onVoiceTap,
     required this.onChecklistTap,
     required this.onImageTap,
     required this.onHeadingTap,
+    required this.onParagraphTap,
     required this.onQuoteTap,
     required this.onTimestampTap,
+    required this.onStyleTap,
     required this.onPinTap,
   });
 
+  final bool isListening;
   final bool isPinned;
-  final VoidCallback onAddBlockTap;
+  final bool showStyleDrawer;
+  final VoidCallback onVoiceTap;
   final VoidCallback onChecklistTap;
   final VoidCallback onImageTap;
   final VoidCallback onHeadingTap;
+  final VoidCallback onParagraphTap;
   final VoidCallback onQuoteTap;
   final VoidCallback onTimestampTap;
+  final VoidCallback onStyleTap;
   final VoidCallback onPinTap;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
       decoration: BoxDecoration(
-        color: theme.colorScheme.surface.withValues(alpha: 0.96),
+        color: theme.colorScheme.surface,
         border: Border(
           top: BorderSide(
-            color: theme.colorScheme.outlineVariant.withValues(alpha: 0.5),
+            color: theme.colorScheme.outlineVariant.withValues(alpha: 0.45),
           ),
         ),
       ),
@@ -817,42 +819,56 @@ class _GutenbergToolbar extends StatelessWidget {
         child: Row(
           children: [
             AppActionChipButton(
-              icon: Icons.add_box_rounded,
-              label: AppStrings.addBlockLabel,
-              isActive: true,
-              onTap: onAddBlockTap,
+              icon: isListening ? Icons.stop_rounded : Icons.mic_rounded,
+              label: AppStrings.voiceInputLabel,
+              isActive: isListening,
+              isDestructive: isListening,
+              onTap: onVoiceTap,
             ),
-            const SizedBox(width: 8),
+            const SizedBox(width: 6),
             AppActionChipButton(
               icon: Icons.checklist_rounded,
               label: AppStrings.blockChecklist,
               onTap: onChecklistTap,
             ),
-            const SizedBox(width: 8),
+            const SizedBox(width: 6),
             AppActionChipButton(
-              icon: Icons.add_photo_alternate_rounded,
-              label: AppStrings.addImageLabel,
+              icon: Icons.add_photo_alternate_outlined,
+              label: AppStrings.blockImage,
               onTap: onImageTap,
             ),
-            const SizedBox(width: 8),
+            const SizedBox(width: 6),
+            AppActionChipButton(
+              icon: Icons.notes_rounded,
+              tooltip: AppStrings.blockParagraph,
+              onTap: onParagraphTap,
+            ),
+            const SizedBox(width: 6),
             AppActionChipButton(
               icon: Icons.title_rounded,
-              label: AppStrings.blockHeading,
+              tooltip: AppStrings.blockHeading,
               onTap: onHeadingTap,
             ),
-            const SizedBox(width: 8),
+            const SizedBox(width: 6),
             AppActionChipButton(
               icon: Icons.format_quote_rounded,
-              label: AppStrings.blockQuote,
+              tooltip: AppStrings.blockQuote,
               onTap: onQuoteTap,
             ),
-            const SizedBox(width: 8),
+            const SizedBox(width: 6),
             AppActionChipButton(
               icon: Icons.schedule_rounded,
-              label: AppStrings.insertTimestampLabel,
+              tooltip: AppStrings.insertTimestampLabel,
               onTap: onTimestampTap,
             ),
-            const SizedBox(width: 8),
+            const SizedBox(width: 6),
+            AppActionChipButton(
+              icon: Icons.palette_outlined,
+              tooltip: AppStrings.cardColorLabel,
+              isActive: showStyleDrawer,
+              onTap: onStyleTap,
+            ),
+            const SizedBox(width: 6),
             AppActionChipButton(
               icon: isPinned ? Icons.push_pin : Icons.push_pin_outlined,
               tooltip: isPinned ? AppStrings.unpinAction : AppStrings.pinAction,

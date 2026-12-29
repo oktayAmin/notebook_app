@@ -6,19 +6,22 @@ enum AiProviderType {
   custom,
 }
 
-/// Configuration for a single AI provider (API key, model, and endpoint).
+/// Configuration for a single AI provider (API key, active model,
+/// saved custom models list, and endpoint).
 class AiProviderConfig {
   const AiProviderConfig({
     required this.type,
     this.apiKey = '',
     this.model = '',
     this.baseUrl = '',
+    this.customModels = const [],
   });
 
   final AiProviderType type;
   final String apiKey;
   final String model;
   final String baseUrl;
+  final List<String> customModels;
 
   bool get isConfigured => apiKey.trim().isNotEmpty;
 
@@ -35,18 +38,57 @@ class AiProviderConfig {
     }
   }
 
-  String get defaultModel {
+  List<String> get presetModels {
     switch (type) {
       case AiProviderType.openai:
-        return 'gpt-4o-mini';
+        return const [
+          'gpt-4o-mini',
+          'gpt-4o',
+          'gpt-4.1-mini',
+          'gpt-4.1',
+          'o3-mini',
+        ];
       case AiProviderType.claude:
-        return 'claude-3-5-sonnet-latest';
+        return const [
+          'claude-3-7-sonnet-latest',
+          'claude-3-5-sonnet-latest',
+          'claude-3-5-haiku-latest',
+          'claude-3-opus-latest',
+        ];
       case AiProviderType.gemini:
-        return 'gemini-2.0-flash';
+        return const [
+          'gemini-2.0-flash',
+          'gemini-2.5-flash',
+          'gemini-2.5-pro',
+          'gemini-1.5-pro',
+        ];
       case AiProviderType.custom:
-        return 'gpt-4o-mini';
+        return const [
+          'gpt-4o-mini',
+          'deepseek-chat',
+          'meta-llama/llama-3.3-70b-instruct',
+        ];
     }
   }
+
+  /// Combined deduplicated list of preset models + user-added custom models
+  /// + currently selected model.
+  List<String> get availableModels {
+    final result = <String>[...presetModels];
+    for (final m in customModels) {
+      final trimmed = m.trim();
+      if (trimmed.isNotEmpty && !result.contains(trimmed)) {
+        result.add(trimmed);
+      }
+    }
+    final active = effectiveModel;
+    if (active.isNotEmpty && !result.contains(active)) {
+      result.add(active);
+    }
+    return result;
+  }
+
+  String get defaultModel => presetModels.first;
 
   String get defaultBaseUrl {
     switch (type) {
@@ -69,12 +111,14 @@ class AiProviderConfig {
     String? apiKey,
     String? model,
     String? baseUrl,
+    List<String>? customModels,
   }) {
     return AiProviderConfig(
       type: type,
       apiKey: apiKey ?? this.apiKey,
       model: model ?? this.model,
       baseUrl: baseUrl ?? this.baseUrl,
+      customModels: customModels ?? this.customModels,
     );
   }
 
@@ -84,6 +128,7 @@ class AiProviderConfig {
       'apiKey': apiKey,
       'model': model,
       'baseUrl': baseUrl,
+      'customModels': customModels,
     };
   }
 
@@ -93,11 +138,13 @@ class AiProviderConfig {
       (t) => t.name == typeName,
       orElse: () => AiProviderType.openai,
     );
+    final rawCustom = json['customModels'] as List<dynamic>?;
     return AiProviderConfig(
       type: parsedType,
       apiKey: (json['apiKey'] as String?) ?? '',
       model: (json['model'] as String?) ?? '',
       baseUrl: (json['baseUrl'] as String?) ?? '',
+      customModels: rawCustom?.map((e) => e.toString()).toList() ?? const [],
     );
   }
 }
