@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../core/constants/app_strings.dart';
 import '../core/constants/app_theme_presets.dart';
+import '../models/ai_config.dart';
 import '../models/app_settings.dart';
 import '../models/note.dart';
 import '../services/app_lock_service.dart';
@@ -9,14 +10,17 @@ import '../services/backup_service.dart';
 import '../widgets/security_dialogs.dart';
 import '../widgets/settings_dialogs.dart';
 import '../widgets/settings_section.dart';
+import 'ai_settings_screen.dart';
 
 /// Settings screen for typography, theme colors, list/card backgrounds,
-/// display/save behavior, password lock, and backup/restore/cloud.
+/// AI API providers, display/save behavior, password lock, and backup/restore/cloud.
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({
     super.key,
     required this.settings,
     required this.onSettingsChanged,
+    required this.aiSettings,
+    required this.onAiSettingsChanged,
     required this.notes,
     required this.onBackupRestored,
     required this.lockService,
@@ -25,6 +29,8 @@ class SettingsScreen extends StatefulWidget {
 
   final AppSettings settings;
   final ValueChanged<AppSettings> onSettingsChanged;
+  final AiSettings aiSettings;
+  final ValueChanged<AiSettings> onAiSettingsChanged;
   final List<Note> notes;
   final Future<void> Function(List<Note> notes, AppSettings? settings)
       onBackupRestored;
@@ -237,10 +243,38 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
     return Scaffold(
       appBar: AppBar(
+        automaticallyImplyLeading: false,
         title: const Text(AppStrings.settingsTitle),
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.arrow_back),
+            tooltip: AppStrings.backAndSaveTooltip,
+            onPressed: () => Navigator.of(context).pop(),
+          ),
+        ],
       ),
       body: ListView(
         children: [
+          const SettingsSectionHeader(title: AppStrings.aiSectionTitle),
+          ListTile(
+            leading: const Icon(Icons.auto_awesome_rounded),
+            title: const Text(AppStrings.aiSettingsTitle),
+            subtitle: Text(
+              '${widget.aiSettings.activeConfig.displayName} • ${AppStrings.aiSettingsSubtitle}',
+            ),
+            trailing: const Icon(Icons.chevron_right_rounded),
+            onTap: () {
+              Navigator.of(context).push(
+                MaterialPageRoute(
+                  builder: (_) => AiSettingsScreen(
+                    aiSettings: widget.aiSettings,
+                    onAiSettingsChanged: widget.onAiSettingsChanged,
+                  ),
+                ),
+              );
+            },
+          ),
+          const Divider(height: 1),
           const SettingsSectionHeader(title: AppStrings.fontSettingsSection),
           ListTile(
             title: const Text(AppStrings.fontFamilyTitle),

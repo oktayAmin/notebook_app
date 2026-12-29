@@ -2,14 +2,20 @@ import 'package:flutter/material.dart';
 
 import '../core/constants/app_strings.dart';
 import '../core/constants/app_theme_presets.dart';
+import '../core/utils/jalali_date.dart';
+import '../models/ai_config.dart';
 import '../models/app_settings.dart';
 import '../models/note.dart';
+import '../models/note_block.dart';
+import '../services/ai_agent_service.dart';
 import '../services/app_lock_service.dart';
 import '../services/backup_service.dart';
 import '../services/note_storage.dart';
 import '../widgets/app_dialogs.dart';
 import '../widgets/empty_notes_view.dart';
 import '../widgets/note_card.dart';
+import 'ai_agent_screen.dart';
+import 'ai_settings_screen.dart';
 import 'note_editor_screen.dart';
 import 'settings_screen.dart';
 
@@ -19,15 +25,21 @@ class NotesHomeScreen extends StatefulWidget {
     required this.storage,
     required this.settings,
     required this.onSettingsChanged,
+    required this.aiSettings,
+    required this.onAiSettingsChanged,
     this.lockService,
     this.backupService,
+    this.aiAgentService,
   });
 
   final NoteStorage storage;
   final AppSettings settings;
   final ValueChanged<AppSettings> onSettingsChanged;
+  final AiSettings aiSettings;
+  final ValueChanged<AiSettings> onAiSettingsChanged;
   final AppLockService? lockService;
   final BackupService? backupService;
+  final AiAgentService? aiAgentService;
 
   @override
   State<NotesHomeScreen> createState() => _NotesHomeScreenState();
@@ -38,6 +50,8 @@ class _NotesHomeScreenState extends State<NotesHomeScreen> {
   List<Note> _notes = [];
   bool _isLoading = true;
   bool _isSearching = false;
+  bool _onlyPinned = false;
+  String _selectedCategory = AppStrings.allCategory;
   String _searchQuery = '';
 
   @override
@@ -115,6 +129,8 @@ class _NotesHomeScreenState extends State<NotesHomeScreen> {
         builder: (_) => SettingsScreen(
           settings: widget.settings,
           onSettingsChanged: widget.onSettingsChanged,
+          aiSettings: widget.aiSettings,
+          onAiSettingsChanged: widget.onAiSettingsChanged,
           notes: _notes,
           lockService: widget.lockService ?? AppLockService(),
           backupService: widget.backupService ?? BackupService(),
@@ -127,6 +143,46 @@ class _NotesHomeScreenState extends State<NotesHomeScreen> {
             if (restoredSettings != null) {
               widget.onSettingsChanged(restoredSettings);
             }
+          },
+        ),
+      ),
+    );
+  }
+
+  void _openAiAgent() {
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => AiAgentScreen(
+          notes: _notes,
+          aiSettings: widget.aiSettings,
+          agentService: widget.aiAgentService ?? AiAgentService(),
+          onOpenAiSettings: () {
+            Navigator.of(context).push(
+              MaterialPageRoute(
+                builder: (_) => AiSettingsScreen(
+                  aiSettings: widget.aiSettings,
+                  onAiSettingsChanged: widget.onAiSettingsChanged,
+                ),
+              ),
+            );
+          },
+          onSaveResponseAsNote: (text) async {
+            final now = DateTime.now();
+            final newNote = Note(
+              id: now.microsecondsSinceEpoch.toString(),
+              title: 'تحلیل ایجنت هوشمند',
+              createdAt: now,
+              updatedAt: now,
+              category: 'ایده‌ها',
+              blocks: [
+                NoteBlock(
+                  id: '${now.microsecondsSinceEpoch}_ai',
+                  type: NoteBlockType.paragraph,
+                  text: text,
+                ),
+              ],
+            );
+            await _persistNotes([newNote, ..._notes]);
           },
         ),
       ),
@@ -171,12 +227,24 @@ class _NotesHomeScreenState extends State<NotesHomeScreen> {
   }
 
   List<Note> get _filteredNotes {
-    if (_searchQuery.trim().isEmpty) return _notes;
-    final query = _searchQuery.trim().toLowerCase();
     return _notes.where((n) {
-      return n.title.toLowerCase().contains(query) ||
-          n.previewText.toLowerCase().contains(query);
+      if (_onlyPinned && !n.isPinned) return false;
+      if (_selectedCategory != AppStrings.allCategory &&
+          n.category != _selectedCategory) {
+        return false;
+      }
+      if (_searchQuery.trim().isNotEmpty) {
+        final query = _searchQuery.trim().toLowerCase();
+        return n.title.toLowerCase().contains(query) ||
+            n.previewText.toLowerCase().contains(query);
+      }
+      return true;
     }).toList();
+  }
+
+  int _countForCategory(String category) {
+    if (category == AppStrings.allCategory) return _notes.length;
+    return _notes.where((n) => n.category == category).length;
   }
 
   @override
@@ -186,8 +254,10 @@ class _NotesHomeScreenState extends State<NotesHomeScreen> {
       widget.settings.listBgId,
     ).resolve(theme.brightness);
     final filtered = _filteredNotes;
-    final pinned = filtered.where((n) => n.isPinned).toList();
-    final others = filtered.where((n) => !n.isPinned).toList();
+    final categories = [
+      AppStrings.allCategory,
+      ...AppThemePresets.noteCategories,
+    ];
 
     return Scaffold(
       backgroundColor: listBgColor,
@@ -205,8 +275,24 @@ class _NotesHomeScreenState extends State<NotesHomeScreen> {
                 ),
                 onChanged: (value) => setState(() => _searchQuery = value),
               )
-            : const Text(AppStrings.appName),
+            : Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    AppStrings.welcomeHeader,
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      color: Colors.white.withValues(alpha: 0.85),
+                    ),
+                  ),
+                  const Text(AppStrings.appName),
+                ],
+              ),
         actions: [
+          IconButton(
+            icon: const Icon(Icons.auto_awesome_rounded),
+            tooltip: AppStrings.navAiAgent,
+            onPressed: _openAiAgent,
+          ),
           IconButton(
             icon: Icon(_isSearching ? Icons.close : Icons.search),
             tooltip: _isSearching
@@ -225,96 +311,164 @@ class _NotesHomeScreenState extends State<NotesHomeScreen> {
             },
           ),
           IconButton(
-            icon: const Icon(Icons.settings),
+            icon: const Icon(Icons.settings_outlined),
             tooltip: AppStrings.settingsTooltip,
             onPressed: _openSettings,
           ),
         ],
       ),
-      body: _isLoading
-          ? const Center(child: CircularProgressIndicator())
-          : filtered.isEmpty
-              ? EmptyNotesView(hasSearch: _searchQuery.trim().isNotEmpty)
-              : ListView(
-                  padding: const EdgeInsets.fromLTRB(
-                    AppThemePresets.pagePadding,
-                    14,
-                    AppThemePresets.pagePadding,
-                    88,
+      body: Column(
+        children: [
+          SizedBox(
+            height: 54,
+            child: ListView.separated(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+              itemCount: categories.length,
+              separatorBuilder: (_, _) => const SizedBox(width: 8),
+              itemBuilder: (context, index) {
+                final cat = categories[index];
+                final isSelected = _selectedCategory == cat;
+                final count = JalaliDateFormatter.toPersianDigits(
+                  _countForCategory(cat).toString(),
+                );
+                return ChoiceChip(
+                  label: Text('$cat ($count)'),
+                  selected: isSelected,
+                  onSelected: (_) => setState(() => _selectedCategory = cat),
+                  selectedColor: theme.colorScheme.primary,
+                  labelStyle: theme.textTheme.labelMedium?.copyWith(
+                    color: isSelected
+                        ? Colors.white
+                        : theme.colorScheme.onSurface,
+                    fontWeight: FontWeight.bold,
                   ),
-                  children: [
-                    if (pinned.isNotEmpty) ...[
-                      _SectionHeader(
-                        title: AppStrings.pinnedSectionTitle,
-                        count: pinned.length,
-                      ),
-                      const SizedBox(height: 8),
-                      ..._buildCardList(pinned),
-                      const SizedBox(height: 16),
-                    ],
-                    if (others.isNotEmpty) ...[
-                      if (pinned.isNotEmpty) ...[
-                        _SectionHeader(
-                          title: AppStrings.otherNotesSectionTitle,
-                          count: others.length,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                );
+              },
+            ),
+          ),
+          Expanded(
+            child: _isLoading
+                ? const Center(child: CircularProgressIndicator())
+                : filtered.isEmpty
+                    ? EmptyNotesView(
+                        hasSearch: _searchQuery.trim().isNotEmpty ||
+                            _onlyPinned ||
+                            _selectedCategory != AppStrings.allCategory,
+                      )
+                    : ListView.separated(
+                        padding: const EdgeInsets.fromLTRB(
+                          AppThemePresets.pagePadding,
+                          4,
+                          AppThemePresets.pagePadding,
+                          96,
                         ),
-                        const SizedBox(height: 8),
-                      ],
-                      ..._buildCardList(others),
-                    ],
-                  ],
-                ),
+                        itemCount: filtered.length,
+                        separatorBuilder: (_, _) =>
+                            const SizedBox(height: AppThemePresets.cardSpacing),
+                        itemBuilder: (context, index) {
+                          final note = filtered[index];
+                          return NoteCard(
+                            note: note,
+                            settings: widget.settings,
+                            onTap: () => _openEditor(note),
+                            onTogglePin: () => _togglePin(note),
+                            onDelete: () => _confirmAndDeleteFromList(note),
+                          );
+                        },
+                      ),
+          ),
+        ],
+      ),
       floatingActionButton: FloatingActionButton(
         onPressed: () => _openEditor(),
         tooltip: AppStrings.newNoteTooltip,
-        child: const Icon(Icons.add),
+        elevation: 4,
+        child: const Icon(Icons.add, size: 28),
+      ),
+      floatingActionButtonLocation: FloatingActionButtonLocation.centerDocked,
+      bottomNavigationBar: BottomAppBar(
+        shape: const CircularNotchedRectangle(),
+        notchMargin: 8,
+        height: 66,
+        padding: const EdgeInsets.symmetric(horizontal: 8),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.spaceAround,
+          children: [
+            _BottomNavItem(
+              icon: Icons.home_rounded,
+              label: AppStrings.navNotes,
+              selected: !_onlyPinned,
+              onTap: () => setState(() => _onlyPinned = false),
+            ),
+            _BottomNavItem(
+              icon: Icons.push_pin_rounded,
+              label: AppStrings.navPinned,
+              selected: _onlyPinned,
+              onTap: () => setState(() => _onlyPinned = true),
+            ),
+            const SizedBox(width: 48),
+            _BottomNavItem(
+              icon: Icons.auto_awesome_rounded,
+              label: AppStrings.navAiAgent,
+              selected: false,
+              onTap: _openAiAgent,
+            ),
+            _BottomNavItem(
+              icon: Icons.settings_rounded,
+              label: AppStrings.navSettings,
+              selected: false,
+              onTap: _openSettings,
+            ),
+          ],
+        ),
       ),
     );
   }
-
-  List<Widget> _buildCardList(List<Note> notes) {
-    return [
-      for (var i = 0; i < notes.length; i++) ...[
-        NoteCard(
-          note: notes[i],
-          settings: widget.settings,
-          onTap: () => _openEditor(notes[i]),
-          onTogglePin: () => _togglePin(notes[i]),
-          onDelete: () => _confirmAndDeleteFromList(notes[i]),
-        ),
-        if (i < notes.length - 1)
-          const SizedBox(height: AppThemePresets.cardSpacing),
-      ],
-    ];
-  }
 }
 
-class _SectionHeader extends StatelessWidget {
-  const _SectionHeader({required this.title, required this.count});
+class _BottomNavItem extends StatelessWidget {
+  const _BottomNavItem({
+    required this.icon,
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
 
-  final String title;
-  final int count;
+  final IconData icon;
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return Row(
-      children: [
-        Text(
-          title,
-          style: theme.textTheme.labelLarge?.copyWith(
-            color: theme.colorScheme.primary,
-            fontWeight: FontWeight.bold,
-          ),
+    final color = selected
+        ? theme.colorScheme.primary
+        : theme.colorScheme.onSurfaceVariant;
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(12),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 22, color: color),
+            const SizedBox(height: 2),
+            Text(
+              label,
+              style: theme.textTheme.labelSmall?.copyWith(
+                color: color,
+                fontWeight: selected ? FontWeight.bold : FontWeight.normal,
+              ),
+            ),
+          ],
         ),
-        const SizedBox(width: 6),
-        Text(
-          '($count)',
-          style: theme.textTheme.labelMedium?.copyWith(
-            color: theme.colorScheme.onSurfaceVariant,
-          ),
-        ),
-      ],
+      ),
     );
   }
 }

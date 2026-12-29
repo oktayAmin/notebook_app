@@ -63,53 +63,60 @@ abstract final class AppThemePresets {
   static const double pagePadding = 16;
   static const double cardSpacing = 10;
 
+  static const List<String> noteCategories = [
+    'شخصی',
+    'کاری',
+    'ایده‌ها',
+    'خرید',
+  ];
+
   static const List<AppColorPreset> appColors = [
+    AppColorPreset(id: 'violet', label: 'بنفش مدرن', color: Color(0xFF6C5CE7)),
     AppColorPreset(id: 'blue', label: 'آبی', color: Color(0xFF0288D1)),
-    AppColorPreset(id: 'purple', label: 'بنفش', color: Color(0xFF8E44AD)),
+    AppColorPreset(id: 'purple', label: 'یاسی تیره', color: Color(0xFF8E44AD)),
     AppColorPreset(id: 'red', label: 'قرمز', color: Color(0xFFE53935)),
     AppColorPreset(id: 'pink', label: 'صورتی', color: Color(0xFFEC407A)),
     AppColorPreset(id: 'orange', label: 'نارنجی', color: Color(0xFFFB8C00)),
     AppColorPreset(id: 'green', label: 'سبز', color: Color(0xFF00891A)),
-    AppColorPreset(id: 'indigo', label: 'نیلی', color: Color(0xFF3949AB)),
     AppColorPreset(id: 'teal', label: 'سبزآبی', color: Color(0xFF00897B)),
   ];
 
   static const List<NoteBgPreset> noteBackgrounds = [
     NoteBgPreset(
-      id: 'white',
-      label: 'سفید',
-      lightColor: Color(0xFFFFFFFF),
-      darkColor: Color(0xFF1E1E24),
+      id: 'lavender',
+      label: 'یاسی روشن',
+      lightColor: Color(0xFFEDE7F6),
+      darkColor: Color(0xFF2B1E33),
+    ),
+    NoteBgPreset(
+      id: 'rose',
+      label: 'هلویی / صورتی',
+      lightColor: Color(0xFFFCE8E6),
+      darkColor: Color(0xFF331C24),
     ),
     NoteBgPreset(
       id: 'cream',
-      label: 'کرم',
-      lightColor: Color(0xFFFFF8E1),
+      label: 'زرد پاستلی',
+      lightColor: Color(0xFFFFF8D6),
       darkColor: Color(0xFF332B1A),
     ),
     NoteBgPreset(
-      id: 'mint',
-      label: 'نعنایی',
-      lightColor: Color(0xFFE8F5E9),
-      darkColor: Color(0xFF1B2E22),
-    ),
-    NoteBgPreset(
       id: 'sky',
-      label: 'آبی ملایم',
+      label: 'آبی پاستلی',
       lightColor: Color(0xFFE3F2FD),
       darkColor: Color(0xFF1A2938),
     ),
     NoteBgPreset(
-      id: 'rose',
-      label: 'صورتی ملایم',
-      lightColor: Color(0xFFFCE4EC),
-      darkColor: Color(0xFF331C24),
+      id: 'mint',
+      label: 'سبز نعنایی',
+      lightColor: Color(0xFFE8F5E9),
+      darkColor: Color(0xFF1B2E22),
     ),
     NoteBgPreset(
-      id: 'lavender',
-      label: 'یاسی',
-      lightColor: Color(0xFFF3E5F5),
-      darkColor: Color(0xFF2B1E33),
+      id: 'white',
+      label: 'سفید',
+      lightColor: Color(0xFFFFFFFF),
+      darkColor: Color(0xFF1E1E24),
     ),
   ];
 

@@ -14,7 +14,6 @@ import '../models/note_block.dart';
 import '../widgets/app_buttons.dart';
 import '../widgets/app_dialogs.dart';
 import '../widgets/block_editor_item.dart';
-import '../widgets/settings_dialogs.dart';
 
 class NoteEditorResult {
   const NoteEditorResult({this.note, this.deleted = false});
@@ -41,6 +40,7 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
   late final TextEditingController _titleController;
   late final FocusNode _titleFocusNode;
   late bool _isPinned;
+  late String _category;
   int? _colorIndex;
   late List<NoteBlock> _blocks;
   final Map<String, TextEditingController> _blockControllers = {};
@@ -64,6 +64,7 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
     _titleController = TextEditingController(text: widget.note?.title ?? '');
     _titleFocusNode = FocusNode();
     _isPinned = widget.note?.isPinned ?? false;
+    _category = widget.note?.category ?? AppThemePresets.noteCategories.first;
     _colorIndex = widget.note?.colorIndex;
 
     final initialBlocks = widget.note?.effectiveBlocks ?? [];
@@ -134,6 +135,7 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
     final origBlocks = original.effectiveBlocks;
     if (original.title != title ||
         original.isPinned != _isPinned ||
+        original.category != _category ||
         original.colorIndex != _colorIndex ||
         origBlocks.length != synced.length) {
       return true;
@@ -168,6 +170,7 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
       return original.copyWith(
         title: title,
         isPinned: _isPinned,
+        category: _category,
         colorIndex: _colorIndex,
         clearColorIndex: _colorIndex == null,
         blocks: synced,
@@ -181,6 +184,7 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
       createdAt: now,
       updatedAt: now,
       isPinned: _isPinned,
+      category: _category,
       colorIndex: _colorIndex,
       blocks: synced,
     );
@@ -461,39 +465,6 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
     });
   }
 
-  Future<void> _pickCardColor() async {
-    final brightness = Theme.of(context).brightness;
-    final backgrounds = AppThemePresets.noteBackgrounds;
-    final currentId = _colorIndex != null
-        ? backgrounds[_colorIndex!.clamp(0, backgrounds.length - 1)].id
-        : widget.settings.noteBgId;
-
-    final selectedId = await showDialog<String>(
-      context: context,
-      builder: (_) => ColorSwatchDialog<String>(
-        title: AppStrings.cardColorLabel,
-        icon: Icons.palette_rounded,
-        selectedValue: currentId,
-        options: backgrounds
-            .map(
-              (bg) => ColorSwatchOption<String>(
-                value: bg.id,
-                label: bg.label,
-                color: bg.resolve(brightness),
-              ),
-            )
-            .toList(),
-      ),
-    );
-
-    if (selectedId != null && mounted) {
-      final index = backgrounds.indexWhere((b) => b.id == selectedId);
-      if (index >= 0) {
-        setState(() => _colorIndex = index);
-      }
-    }
-  }
-
   void _previewImage(String path) {
     final file = File(path);
     if (!file.existsSync()) return;
@@ -541,15 +512,11 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
       child: Scaffold(
         backgroundColor: backgroundColor,
         appBar: AppBar(
+          automaticallyImplyLeading: false,
           title: Text(
             _isEditing
                 ? AppStrings.editNoteTitle
                 : AppStrings.createNoteTitle,
-          ),
-          leading: IconButton(
-            icon: const Icon(Icons.arrow_back),
-            tooltip: AppStrings.backAndSaveTooltip,
-            onPressed: _handleBack,
           ),
           actions: [
             IconButton(
@@ -567,6 +534,11 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
               icon: const Icon(Icons.check),
               tooltip: AppStrings.saveTooltip,
               onPressed: _saveAndClose,
+            ),
+            IconButton(
+              icon: const Icon(Icons.arrow_back),
+              tooltip: AppStrings.backAndSaveTooltip,
+              onPressed: _handleBack,
             ),
           ],
         ),
@@ -617,7 +589,7 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
                 ),
               Expanded(
                 child: ListView(
-                  padding: const EdgeInsets.fromLTRB(16, 14, 16, 90),
+                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 90),
                   children: [
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -672,13 +644,75 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
                         maxLines: 2,
                       ),
                     ),
+                    const SizedBox(height: 6),
+                    SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: Row(
+                        children: [
+                          for (final cat in AppThemePresets.noteCategories)
+                            Padding(
+                              padding: const EdgeInsets.only(left: 6),
+                              child: ChoiceChip(
+                                label: Text(cat),
+                                selected: _category == cat,
+                                visualDensity: VisualDensity.compact,
+                                onSelected: (_) =>
+                                    setState(() => _category = cat),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: Row(
+                        children: List.generate(
+                          AppThemePresets.noteBackgrounds.length,
+                          (index) {
+                            final bg = AppThemePresets.noteBackgrounds[index];
+                            final selected = _colorIndex == index;
+                            return Padding(
+                              padding: const EdgeInsets.only(left: 8),
+                              child: InkWell(
+                                onTap: () => setState(
+                                  () => _colorIndex = selected ? null : index,
+                                ),
+                                customBorder: const CircleBorder(),
+                                child: Container(
+                                  width: 26,
+                                  height: 26,
+                                  decoration: BoxDecoration(
+                                    color: bg.resolve(theme.brightness),
+                                    shape: BoxShape.circle,
+                                    border: Border.all(
+                                      color: selected
+                                          ? theme.colorScheme.primary
+                                          : theme.colorScheme.outline
+                                              .withValues(alpha: 0.4),
+                                      width: selected ? 2.5 : 1,
+                                    ),
+                                  ),
+                                  child: selected
+                                      ? Icon(
+                                          Icons.check,
+                                          size: 14,
+                                          color: theme.colorScheme.primary,
+                                        )
+                                      : null,
+                                ),
+                              ),
+                            );
+                          },
+                        ),
+                      ),
+                    ),
                     Divider(
-                      height: 16,
+                      height: 20,
                       thickness: 1,
                       color: theme.colorScheme.outlineVariant
                           .withValues(alpha: 0.5),
                     ),
-                    const SizedBox(height: 4),
                     for (var i = 0; i < _blocks.length; i++)
                       BlockEditorItem(
                         key: ValueKey(_blocks[i].id),
@@ -715,6 +749,14 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
                             ? () => _previewImage(_blocks[i].imagePath!)
                             : null,
                       ),
+                    Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: TextButton.icon(
+                        onPressed: () => _addBlock(NoteBlockType.checklist),
+                        icon: const Icon(Icons.add_rounded, size: 18),
+                        label: const Text(AppStrings.addNewItemLabel),
+                      ),
+                    ),
                   ],
                 ),
               ),
@@ -723,8 +765,9 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
                 onAddBlockTap: _showAddBlockSheet,
                 onChecklistTap: () => _addBlock(NoteBlockType.checklist),
                 onImageTap: _pickImageBlock,
+                onHeadingTap: () => _addBlock(NoteBlockType.heading),
+                onQuoteTap: () => _addBlock(NoteBlockType.quote),
                 onTimestampTap: _insertTimestamp,
-                onColorTap: _pickCardColor,
                 onPinTap: () => setState(() => _isPinned = !_isPinned),
               ),
             ],
@@ -741,8 +784,9 @@ class _GutenbergToolbar extends StatelessWidget {
     required this.onAddBlockTap,
     required this.onChecklistTap,
     required this.onImageTap,
+    required this.onHeadingTap,
+    required this.onQuoteTap,
     required this.onTimestampTap,
-    required this.onColorTap,
     required this.onPinTap,
   });
 
@@ -750,8 +794,9 @@ class _GutenbergToolbar extends StatelessWidget {
   final VoidCallback onAddBlockTap;
   final VoidCallback onChecklistTap;
   final VoidCallback onImageTap;
+  final VoidCallback onHeadingTap;
+  final VoidCallback onQuoteTap;
   final VoidCallback onTimestampTap;
-  final VoidCallback onColorTap;
   final VoidCallback onPinTap;
 
   @override
@@ -760,7 +805,7 @@ class _GutenbergToolbar extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       decoration: BoxDecoration(
-        color: theme.colorScheme.surface.withValues(alpha: 0.94),
+        color: theme.colorScheme.surface.withValues(alpha: 0.96),
         border: Border(
           top: BorderSide(
             color: theme.colorScheme.outlineVariant.withValues(alpha: 0.5),
@@ -791,15 +836,21 @@ class _GutenbergToolbar extends StatelessWidget {
             ),
             const SizedBox(width: 8),
             AppActionChipButton(
-              icon: Icons.schedule_rounded,
-              label: AppStrings.insertTimestampLabel,
-              onTap: onTimestampTap,
+              icon: Icons.title_rounded,
+              label: AppStrings.blockHeading,
+              onTap: onHeadingTap,
             ),
             const SizedBox(width: 8),
             AppActionChipButton(
-              icon: Icons.palette_outlined,
-              label: AppStrings.cardColorLabel,
-              onTap: onColorTap,
+              icon: Icons.format_quote_rounded,
+              label: AppStrings.blockQuote,
+              onTap: onQuoteTap,
+            ),
+            const SizedBox(width: 8),
+            AppActionChipButton(
+              icon: Icons.schedule_rounded,
+              label: AppStrings.insertTimestampLabel,
+              onTap: onTimestampTap,
             ),
             const SizedBox(width: 8),
             AppActionChipButton(

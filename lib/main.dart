@@ -2,10 +2,13 @@ import 'package:flutter/material.dart';
 
 import 'core/constants/app_strings.dart';
 import 'core/theme/app_theme.dart';
+import 'models/ai_config.dart';
 import 'models/app_settings.dart';
 import 'screens/lock_screen.dart';
 import 'screens/notes_home_screen.dart';
 import 'screens/splash_screen.dart';
+import 'services/ai_agent_service.dart';
+import 'services/ai_settings_storage.dart';
 import 'services/app_lock_service.dart';
 import 'services/backup_service.dart';
 import 'services/note_storage.dart';
@@ -20,15 +23,19 @@ class NotebookApp extends StatefulWidget {
     super.key,
     this.storage,
     this.settingsStorage,
+    this.aiSettingsStorage,
     this.lockService,
     this.backupService,
+    this.aiAgentService,
     this.splashDuration = const Duration(milliseconds: 1600),
   });
 
   final NoteStorage? storage;
   final SettingsStorage? settingsStorage;
+  final AiSettingsStorage? aiSettingsStorage;
   final AppLockService? lockService;
   final BackupService? backupService;
+  final AiAgentService? aiAgentService;
   final Duration splashDuration;
 
   @override
@@ -38,9 +45,13 @@ class NotebookApp extends StatefulWidget {
 class _NotebookAppState extends State<NotebookApp> {
   late final NoteStorage _storage;
   late final SettingsStorage _settingsStorage;
+  late final AiSettingsStorage _aiSettingsStorage;
   late final AppLockService _lockService;
   late final BackupService _backupService;
+  late final AiAgentService _aiAgentService;
+
   AppSettings _settings = const AppSettings();
+  AiSettings _aiSettings = const AiSettings();
   bool _lockEnabled = false;
   bool _initialized = false;
 
@@ -49,17 +60,21 @@ class _NotebookAppState extends State<NotebookApp> {
     super.initState();
     _storage = widget.storage ?? NoteStorage();
     _settingsStorage = widget.settingsStorage ?? SettingsStorage();
+    _aiSettingsStorage = widget.aiSettingsStorage ?? AiSettingsStorage();
     _lockService = widget.lockService ?? AppLockService();
     _backupService = widget.backupService ?? BackupService();
+    _aiAgentService = widget.aiAgentService ?? AiAgentService();
     _loadInitialState();
   }
 
   Future<void> _loadInitialState() async {
     final loadedSettings = await _settingsStorage.loadSettings();
+    final loadedAi = await _aiSettingsStorage.load();
     final lockState = await _lockService.loadState();
     if (!mounted) return;
     setState(() {
       _settings = loadedSettings;
+      _aiSettings = loadedAi;
       _lockEnabled = lockState.isEnabled;
       _initialized = true;
     });
@@ -70,14 +85,22 @@ class _NotebookAppState extends State<NotebookApp> {
     await _settingsStorage.saveSettings(updated);
   }
 
+  Future<void> _updateAiSettings(AiSettings updated) async {
+    setState(() => _aiSettings = updated);
+    await _aiSettingsStorage.save(updated);
+  }
+
   @override
   Widget build(BuildContext context) {
     final homeScreen = NotesHomeScreen(
       storage: _storage,
       settings: _settings,
       onSettingsChanged: _updateSettings,
+      aiSettings: _aiSettings,
+      onAiSettingsChanged: _updateAiSettings,
       lockService: _lockService,
       backupService: _backupService,
+      aiAgentService: _aiAgentService,
     );
 
     final startAfterSplash = _lockEnabled

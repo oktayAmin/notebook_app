@@ -145,4 +145,38 @@ abstract final class AppStrings {
   static const String restoreSuccessPrefix = 'تعداد یادداشت‌های بازگردانی شده: ';
   static const String restoreInvalidFileError =
       'فایل انتخاب‌شده معتبر نیست یا فرمت بکاپ ندارد.';
+
+  // Categories & Dribbble UI
+  static const String welcomeHeader = 'سلام، خوش آمدید 👋';
+  static const String allCategory = 'همه';
+  static const String navNotes = 'یادداشت‌ها';
+  static const String navPinned = 'سنجاق‌شده‌ها';
+  static const String navAiAgent = 'ایجنت هوشمند';
+  static const String navSettings = 'تنظیمات';
+  static const String categoryLabel = 'دسته‌بندی';
+  static const String addNewItemLabel = '+ افزودن مورد جدید';
+
+  // AI Providers & Agent
+  static const String aiSectionTitle = 'هوش مصنوعی و ایجنت یادداشت‌ها';
+  static const String aiSettingsTitle = 'تنظیمات API هوش مصنوعی';
+  static const String aiSettingsSubtitle =
+      'اتصال GPT، Claude، Gemini و APIهای سفارشی';
+  static const String activeAiProviderTitle = 'سرویس‌دهنده فعال';
+  static const String apiKeyLabel = 'کلید API (API Key)';
+  static const String modelNameLabel = 'نام مدل (Model)';
+  static const String baseUrlLabel = 'آدرس سرور (Base URL)';
+  static const String aiConfiguredBadge = 'متصل';
+  static const String aiNotConfiguredBadge = 'نیاز به کلید';
+  static const String aiAgentTitle = 'ایجنت هوشمند یادداشت‌ها';
+  static const String aiAgentWelcome =
+      'سلام! من تمام یادداشت‌ها و روند آن‌ها را می‌خوانم. هر سوالی درباره یادداشت‌ها، چک‌لیست‌ها یا خلاصه کارهایت داری بپرس.';
+  static const String aiAgentInputHint =
+      'سوال خود را درباره یادداشت‌ها بپرسید...';
+  static const String aiNoKeyWarning =
+      'هنوز کلید API تنظیم نشده است. از بخش تنظیمات وارد «تنظیمات API هوش مصنوعی» شوید.';
+  static const String aiSaveAsNoteTooltip = 'ذخیره پاسخ به عنوان یادداشت';
+  static const String aiSavedAsNoteMessage = 'پاسخ به عنوان یادداشت جدید ذخیره شد';
+  static const String aiPromptSummary = 'خلاصه روند یادداشت‌های من چیه؟';
+  static const String aiPromptTodo = 'کارهای انجام‌نشده چک‌لیست‌ها چین؟';
+  static const String aiPromptInsights = 'مهم‌ترین نکات یادداشت‌هام چیه؟';
 }

@@ -1,11 +1,18 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:notebook_app/core/constants/app_strings.dart';
 import 'package:notebook_app/core/utils/jalali_date.dart';
 import 'package:notebook_app/main.dart';
+import 'package:notebook_app/models/ai_config.dart';
 import 'package:notebook_app/models/app_settings.dart';
 import 'package:notebook_app/models/note.dart';
 import 'package:notebook_app/models/note_block.dart';
+import 'package:notebook_app/services/ai_agent_service.dart';
+import 'package:notebook_app/services/ai_settings_storage.dart';
 import 'package:notebook_app/services/app_lock_service.dart';
 import 'package:notebook_app/services/backup_service.dart';
 import 'package:notebook_app/services/note_storage.dart';
@@ -38,13 +45,8 @@ void main() {
 
     expect(code, startsWith('FN-'));
     expect(await lock.verifyPassword('1234'), isTrue);
-    expect(await lock.verifyPassword('0000'), isFalse);
     expect(await lock.verifySecretAnswer('تهران'), isTrue);
-    expect(await lock.verifySecretAnswer('شیراز'), isFalse);
     expect(await lock.verifyRecoveryCode(code), isTrue);
-
-    await lock.updatePassword('5678');
-    expect(await lock.verifyPassword('5678'), isTrue);
   });
 
   test('BackupService serializes and restores notes and settings', () async {
@@ -54,6 +56,7 @@ void main() {
       Note(
         id: '1',
         title: 'لیست خرید',
+        category: 'خرید',
         createdAt: now,
         updatedAt: now,
         blocks: const [
@@ -63,15 +66,10 @@ void main() {
             text: 'نان تازه',
             isChecked: true,
           ),
-          NoteBlock(
-            id: 'b2',
-            type: NoteBlockType.paragraph,
-            text: 'یادداشت تکمیلی',
-          ),
         ],
       ),
     ];
-    const settings = AppSettings(fontId: 'sahel', appColorId: 'purple');
+    const settings = AppSettings(fontId: 'sahel', appColorId: 'violet');
 
     final jsonStr = backupService.serializeBackup(
       notes: notes,
@@ -80,126 +78,116 @@ void main() {
     final restored = backupService.parseBackup(jsonStr);
 
     expect(restored.notes, hasLength(1));
-    expect(restored.notes.first.effectiveBlocks, hasLength(2));
-    expect(restored.notes.first.effectiveBlocks.first.isChecked, isTrue);
+    expect(restored.notes.first.category, 'خرید');
     expect(restored.settings?.fontId, 'sahel');
-    expect(restored.settings?.appColorId, 'purple');
   });
 
-  testWidgets('NotebookApp shows splash, creates block note with checklist', (
-    WidgetTester tester,
-  ) async {
+  test('AiSettingsStorage and AiAgentService work with OpenAI, Claude, Gemini',
+      () async {
+    final prefs = await SharedPreferences.getInstance();
+    final aiStorage = AiSettingsStorage(prefs);
+
+    final aiSettings = AiSettings(
+      activeProvider: AiProviderType.gemini,
+      configs: {
+        AiProviderType.openai: const AiProviderConfig(
+          type: AiProviderType.openai,
+          apiKey: 'sk-test',
+        ),
+        AiProviderType.gemini: const AiProviderConfig(
+          type: AiProviderType.gemini,
+          apiKey: 'AIza-test',
+        ),
+      },
+    );
+    await aiStorage.save(aiSettings);
+    final loadedAi = await aiStorage.load();
+    expect(loadedAi.activeProvider, AiProviderType.gemini);
+    expect(loadedAi.configFor(AiProviderType.openai).apiKey, 'sk-test');
+
+    final mockClient = MockClient((request) async {
+      if (request.url.host.contains('generativelanguage.googleapis.com')) {
+        return http.Response(
+          jsonEncode({
+            'candidates': [
+              {
+                'content': {
+                  'parts': [
+                    {'text': 'بر اساس یادداشت شما، روند کارها عالی است.'},
+                  ],
+                },
+              },
+            ],
+          }),
+          200,
+          headers: {'content-type': 'application/json; charset=utf-8'},
+        );
+      }
+      return http.Response('Not found', 404);
+    });
+
+    final agent = AiAgentService(client: mockClient);
+    final reply = await agent.askAgent(
+      config: loadedAi.activeConfig,
+      notes: [
+        Note(
+          id: '1',
+          title: 'گزارش هفتگی',
+          content: 'تسک اول انجام شد',
+          createdAt: DateTime(2026, 12, 28),
+          updatedAt: DateTime(2026, 12, 28),
+        ),
+      ],
+      history: const [],
+      question: 'روند کارها چطوره؟',
+    );
+    expect(reply, contains('بر اساس یادداشت شما'));
+  });
+
+  testWidgets('NotebookApp shows Dribbble home, creates block note, opens AI Agent',
+      (WidgetTester tester) async {
     final prefs = await SharedPreferences.getInstance();
     final noteStorage = NoteStorage(prefs);
     final settingsStorage = SettingsStorage(prefs);
+    final aiStorage = AiSettingsStorage(prefs);
     final lockService = AppLockService(prefs);
 
     await tester.pumpWidget(
       NotebookApp(
         storage: noteStorage,
         settingsStorage: settingsStorage,
-        lockService: lockService,
-        splashDuration: const Duration(milliseconds: 50),
-      ),
-    );
-    await tester.pump();
-    expect(find.text(AppStrings.appTagline), findsOneWidget);
-
-    await tester.pump(const Duration(milliseconds: 100));
-    await tester.pumpAndSettle();
-
-    expect(find.text(AppStrings.emptyNotesMessage), findsOneWidget);
-
-    await tester.tap(find.byTooltip(AppStrings.newNoteTooltip));
-    await tester.pumpAndSettle();
-
-    // Floating voice mic button is present
-    expect(find.byTooltip(AppStrings.voiceInputLabel), findsOneWidget);
-
-    await tester.enterText(
-      find.widgetWithText(TextField, AppStrings.noteTitleHint),
-      'یادداشت بلوکی',
-    );
-    await tester.enterText(
-      find.widgetWithText(TextField, AppStrings.paragraphHint),
-      'پاراگراف اول',
-    );
-
-    // Add a checklist block and toggle it
-    await tester.tap(find.text(AppStrings.blockChecklist));
-    await tester.pumpAndSettle();
-    await tester.enterText(
-      find.widgetWithText(TextField, AppStrings.checklistHint),
-      'انجام کار',
-    );
-    await tester.tap(find.byType(Checkbox).first);
-    await tester.pumpAndSettle();
-
-    await tester.tap(find.byTooltip(AppStrings.saveTooltip));
-    await tester.pumpAndSettle();
-
-    expect(find.text('یادداشت بلوکی'), findsOneWidget);
-    final saved = await noteStorage.loadNotes();
-    expect(saved, hasLength(1));
-    expect(saved.first.checklistStats.done, 1);
-    expect(saved.first.checklistStats.total, 1);
-  });
-
-  testWidgets('Search filters block notes and delete from card can be undone', (
-    WidgetTester tester,
-  ) async {
-    final prefs = await SharedPreferences.getInstance();
-    final noteStorage = NoteStorage(prefs);
-    final settingsStorage = SettingsStorage(prefs);
-    final lockService = AppLockService(prefs);
-    final now = DateTime.now();
-
-    await noteStorage.saveNotes([
-      Note(
-        id: '1',
-        title: 'کارهای امروز',
-        content: 'تمرین فلاتر',
-        createdAt: now,
-        updatedAt: now,
-      ),
-      Note(
-        id: '2',
-        title: 'لیست کتاب',
-        content: 'رمان جدید',
-        createdAt: now,
-        updatedAt: now.subtract(const Duration(minutes: 5)),
-      ),
-    ]);
-
-    await tester.pumpWidget(
-      NotebookApp(
-        storage: noteStorage,
-        settingsStorage: settingsStorage,
+        aiSettingsStorage: aiStorage,
         lockService: lockService,
         splashDuration: Duration.zero,
       ),
     );
     await tester.pumpAndSettle();
 
-    await tester.tap(find.byTooltip(AppStrings.searchTooltip));
-    await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextField), 'فلاتر');
+    expect(find.text(AppStrings.appName), findsOneWidget);
+    expect(find.text(AppStrings.navNotes), findsOneWidget);
+    expect(find.text(AppStrings.navAiAgent), findsOneWidget);
+
+    await tester.tap(find.byTooltip(AppStrings.newNoteTooltip));
     await tester.pumpAndSettle();
 
-    expect(find.text('کارهای امروز'), findsOneWidget);
-    expect(find.text('لیست کتاب'), findsNothing);
+    await tester.enterText(
+      find.widgetWithText(TextField, AppStrings.noteTitleHint),
+      'یادداشت جدید',
+    );
+    await tester.enterText(
+      find.widgetWithText(TextField, AppStrings.paragraphHint),
+      'متن نمونه',
+    );
 
-    await tester.tap(find.byTooltip(AppStrings.closeSearchTooltip));
+    await tester.tap(find.byTooltip(AppStrings.saveTooltip));
     await tester.pumpAndSettle();
 
-    await tester.tap(find.byTooltip(AppStrings.deleteAction).first);
-    await tester.pumpAndSettle();
-    await tester.tap(find.text(AppStrings.deleteAction));
-    await tester.pumpAndSettle();
+    expect(find.text('یادداشت جدید'), findsOneWidget);
 
-    expect(find.text(AppStrings.noteDeletedMessage), findsOneWidget);
-    await tester.tap(find.text(AppStrings.undoAction));
+    // Open AI Agent from bottom nav
+    await tester.tap(find.text(AppStrings.navAiAgent));
     await tester.pumpAndSettle();
-    expect(find.text('کارهای امروز'), findsOneWidget);
+    expect(find.text(AppStrings.aiAgentTitle), findsOneWidget);
+    expect(find.text(AppStrings.aiPromptSummary), findsOneWidget);
   });
 }

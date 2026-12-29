@@ -16,6 +16,8 @@ class Note {
     this.colorIndex,
     this.imagePaths = const [],
     this.blocks = const [],
+    this.category = 'شخصی',
+    this.tags = const [],
   });
 
   final String id;
@@ -27,6 +29,8 @@ class Note {
   final int? colorIndex;
   final List<String> imagePaths;
   final List<NoteBlock> blocks;
+  final String category;
+  final List<String> tags;
 
   /// Effective blocks: uses [blocks] if present, or migrates legacy [content]/[imagePaths].
   List<NoteBlock> get effectiveBlocks {
@@ -140,6 +144,8 @@ class Note {
     bool clearColorIndex = false,
     List<String>? imagePaths,
     List<NoteBlock>? blocks,
+    String? category,
+    List<String>? tags,
   }) {
     return Note(
       id: id ?? this.id,
@@ -151,6 +157,8 @@ class Note {
       colorIndex: clearColorIndex ? null : (colorIndex ?? this.colorIndex),
       imagePaths: imagePaths ?? this.imagePaths,
       blocks: blocks ?? this.blocks,
+      category: category ?? this.category,
+      tags: tags ?? this.tags,
     );
   }
 
@@ -165,12 +173,15 @@ class Note {
       'colorIndex': colorIndex,
       'imagePaths': allImagePaths,
       'blocks': effectiveBlocks.map((b) => b.toJson()).toList(),
+      'category': category,
+      'tags': tags,
     };
   }
 
   factory Note.fromJson(Map<String, dynamic> json) {
     final rawImages = json['imagePaths'] as List<dynamic>?;
     final rawBlocks = json['blocks'] as List<dynamic>?;
+    final rawTags = json['tags'] as List<dynamic>?;
     return Note(
       id: json['id'] as String,
       title: (json['title'] as String?) ?? '',
@@ -184,6 +195,8 @@ class Note {
               ?.map((b) => NoteBlock.fromJson(b as Map<String, dynamic>))
               .toList() ??
           const [],
+      category: (json['category'] as String?) ?? 'شخصی',
+      tags: rawTags?.map((e) => e.toString()).toList() ?? const [],
     );
   }
 }
