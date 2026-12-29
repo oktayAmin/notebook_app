@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../core/constants/app_strings.dart';
@@ -19,7 +20,7 @@ class SettingsScreen extends StatefulWidget {
     super.key,
     required this.settings,
     required this.onSettingsChanged,
-    required this.aiSettings,
+    required this.aiSettingsListenable,
     required this.onAiSettingsChanged,
     required this.notes,
     required this.onBackupRestored,
@@ -29,7 +30,7 @@ class SettingsScreen extends StatefulWidget {
 
   final AppSettings settings;
   final ValueChanged<AppSettings> onSettingsChanged;
-  final AiSettings aiSettings;
+  final ValueListenable<AiSettings> aiSettingsListenable;
   final ValueChanged<AiSettings> onAiSettingsChanged;
   final List<Note> notes;
   final Future<void> Function(List<Note> notes, AppSettings? settings)
@@ -256,21 +257,26 @@ class _SettingsScreenState extends State<SettingsScreen> {
       body: ListView(
         children: [
           const SettingsSectionHeader(title: AppStrings.aiSectionTitle),
-          ListTile(
-            leading: const Icon(Icons.auto_awesome_rounded),
-            title: const Text(AppStrings.aiSettingsTitle),
-            subtitle: Text(
-              '${widget.aiSettings.activeConfig.displayName} • ${AppStrings.aiSettingsSubtitle}',
-            ),
-            trailing: const Icon(Icons.chevron_right_rounded),
-            onTap: () {
-              Navigator.of(context).push(
-                MaterialPageRoute(
-                  builder: (_) => AiSettingsScreen(
-                    aiSettings: widget.aiSettings,
-                    onAiSettingsChanged: widget.onAiSettingsChanged,
-                  ),
+          ValueListenableBuilder<AiSettings>(
+            valueListenable: widget.aiSettingsListenable,
+            builder: (context, aiSettings, _) {
+              return ListTile(
+                leading: const Icon(Icons.auto_awesome_rounded),
+                title: const Text(AppStrings.aiSettingsTitle),
+                subtitle: Text(
+                  '${aiSettings.activeConfig.displayName} • ${AppStrings.aiSettingsSubtitle}',
                 ),
+                trailing: const Icon(Icons.chevron_right_rounded),
+                onTap: () {
+                  Navigator.of(context).push(
+                    MaterialPageRoute(
+                      builder: (_) => AiSettingsScreen(
+                        aiSettingsListenable: widget.aiSettingsListenable,
+                        onAiSettingsChanged: widget.onAiSettingsChanged,
+                      ),
+                    ),
+                  );
+                },
               );
             },
           ),

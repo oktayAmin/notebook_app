@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../core/constants/app_strings.dart';
@@ -7,118 +8,118 @@ import '../widgets/app_dialogs.dart';
 
 /// Settings screen for configuring GPT (OpenAI), Claude (Anthropic),
 /// Gemini (Google), and Custom OpenAI-compatible API providers.
-class AiSettingsScreen extends StatefulWidget {
+class AiSettingsScreen extends StatelessWidget {
   const AiSettingsScreen({
     super.key,
-    required this.aiSettings,
+    required this.aiSettingsListenable,
     required this.onAiSettingsChanged,
   });
 
-  final AiSettings aiSettings;
+  final ValueListenable<AiSettings> aiSettingsListenable;
   final ValueChanged<AiSettings> onAiSettingsChanged;
 
-  @override
-  State<AiSettingsScreen> createState() => _AiSettingsScreenState();
-}
-
-class _AiSettingsScreenState extends State<AiSettingsScreen> {
-  late AiSettings _current;
-
-  @override
-  void initState() {
-    super.initState();
-    _current = widget.aiSettings;
-  }
-
-  Future<void> _editProvider(AiProviderType type) async {
-    final existing = _current.configFor(type);
+  Future<void> _editProvider(
+    BuildContext context,
+    AiSettings current,
+    AiProviderType type,
+  ) async {
+    final existing = current.configFor(type);
     final keyController = TextEditingController(text: existing.apiKey);
     final modelController = TextEditingController(text: existing.effectiveModel);
     final urlController = TextEditingController(text: existing.effectiveBaseUrl);
+    var obscureKey = true;
 
     final saved = await showDialog<AiProviderConfig>(
       context: context,
-      builder: (context) => AppDialogShell(
-        title: existing.displayName,
-        icon: Icons.smart_toy_rounded,
-        content: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              TextField(
-                controller: keyController,
-                textDirection: TextDirection.ltr,
-                obscureText: true,
-                decoration: const InputDecoration(
-                  labelText: AppStrings.apiKeyLabel,
-                  hintText: 'sk-... / AIza...',
-                  border: OutlineInputBorder(),
+      builder: (context) => StatefulBuilder(
+        builder: (context, setDialogState) => AppDialogShell(
+          title: existing.displayName,
+          icon: Icons.smart_toy_rounded,
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                TextField(
+                  controller: keyController,
+                  textDirection: TextDirection.ltr,
+                  obscureText: obscureKey,
+                  decoration: InputDecoration(
+                    labelText: AppStrings.apiKeyLabel,
+                    hintText: 'sk-... / AIza...',
+                    border: const OutlineInputBorder(),
+                    suffixIcon: IconButton(
+                      icon: Icon(
+                        obscureKey
+                            ? Icons.visibility_outlined
+                            : Icons.visibility_off_outlined,
+                      ),
+                      onPressed: () =>
+                          setDialogState(() => obscureKey = !obscureKey),
+                    ),
+                  ),
                 ),
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: modelController,
-                textDirection: TextDirection.ltr,
-                decoration: const InputDecoration(
-                  labelText: AppStrings.modelNameLabel,
-                  border: OutlineInputBorder(),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: modelController,
+                  textDirection: TextDirection.ltr,
+                  decoration: const InputDecoration(
+                    labelText: AppStrings.modelNameLabel,
+                    border: OutlineInputBorder(),
+                  ),
                 ),
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: urlController,
-                textDirection: TextDirection.ltr,
-                decoration: const InputDecoration(
-                  labelText: AppStrings.baseUrlLabel,
-                  border: OutlineInputBorder(),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: urlController,
+                  textDirection: TextDirection.ltr,
+                  decoration: const InputDecoration(
+                    labelText: AppStrings.baseUrlLabel,
+                    border: OutlineInputBorder(),
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
+          actions: [
+            AppButton(
+              label: AppStrings.cancelButton,
+              variant: AppButtonVariant.ghost,
+              compact: true,
+              onPressed: () => Navigator.of(context).pop(),
+            ),
+            AppButton(
+              label: AppStrings.saveButton,
+              icon: Icons.check_rounded,
+              compact: true,
+              onPressed: () {
+                Navigator.of(context).pop(
+                  existing.copyWith(
+                    apiKey: keyController.text.trim(),
+                    model: modelController.text.trim(),
+                    baseUrl: urlController.text.trim(),
+                  ),
+                );
+              },
+            ),
+          ],
         ),
-        actions: [
-          AppButton(
-            label: AppStrings.cancelButton,
-            variant: AppButtonVariant.ghost,
-            compact: true,
-            onPressed: () => Navigator.of(context).pop(),
-          ),
-          AppButton(
-            label: AppStrings.saveButton,
-            icon: Icons.check_rounded,
-            compact: true,
-            onPressed: () {
-              Navigator.of(context).pop(
-                existing.copyWith(
-                  apiKey: keyController.text.trim(),
-                  model: modelController.text.trim(),
-                  baseUrl: urlController.text.trim(),
-                ),
-              );
-            },
-          ),
-        ],
       ),
     );
 
-    if (saved != null && mounted) {
+    if (saved != null) {
       final updatedConfigs =
-          Map<AiProviderType, AiProviderConfig>.from(_current.configs);
+          Map<AiProviderType, AiProviderConfig>.from(current.configs);
       updatedConfigs[type] = saved;
-      final updated = _current.copyWith(
-        activeProvider: saved.isConfigured ? type : _current.activeProvider,
+      final updated = current.copyWith(
+        activeProvider: saved.isConfigured ? type : current.activeProvider,
         configs: updatedConfigs,
       );
-      setState(() => _current = updated);
-      widget.onAiSettingsChanged(updated);
+      onAiSettingsChanged(updated);
     }
   }
 
-  void _selectActive(AiProviderType type) {
-    final updated = _current.copyWith(activeProvider: type);
-    setState(() => _current = updated);
-    widget.onAiSettingsChanged(updated);
+  void _selectActive(AiSettings current, AiProviderType type) {
+    onAiSettingsChanged(current.copyWith(activeProvider: type));
   }
 
   @override
@@ -136,27 +137,32 @@ class _AiSettingsScreenState extends State<AiSettingsScreen> {
           ),
         ],
       ),
-      body: ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-          Text(
-            AppStrings.activeAiProviderTitle,
-            style: theme.textTheme.titleMedium?.copyWith(
-              fontWeight: FontWeight.bold,
-              color: theme.colorScheme.primary,
-            ),
-          ),
-          const SizedBox(height: 12),
-          for (final type in AiProviderType.values) ...[
-            _ProviderCard(
-              config: _current.configFor(type),
-              isActive: _current.activeProvider == type,
-              onSelect: () => _selectActive(type),
-              onConfigure: () => _editProvider(type),
-            ),
-            const SizedBox(height: 10),
-          ],
-        ],
+      body: ValueListenableBuilder<AiSettings>(
+        valueListenable: aiSettingsListenable,
+        builder: (context, current, _) {
+          return ListView(
+            padding: const EdgeInsets.all(16),
+            children: [
+              Text(
+                AppStrings.activeAiProviderTitle,
+                style: theme.textTheme.titleMedium?.copyWith(
+                  fontWeight: FontWeight.bold,
+                  color: theme.colorScheme.primary,
+                ),
+              ),
+              const SizedBox(height: 12),
+              for (final type in AiProviderType.values) ...[
+                _ProviderCard(
+                  config: current.configFor(type),
+                  isActive: current.activeProvider == type,
+                  onSelect: () => _selectActive(current, type),
+                  onConfigure: () => _editProvider(context, current, type),
+                ),
+                const SizedBox(height: 10),
+              ],
+            ],
+          );
+        },
       ),
     );
   }

@@ -188,6 +188,23 @@ void main() {
     await tester.tap(find.text(AppStrings.navAiAgent));
     await tester.pumpAndSettle();
     expect(find.text(AppStrings.aiAgentTitle), findsOneWidget);
-    expect(find.text(AppStrings.aiPromptSummary), findsOneWidget);
+    expect(find.text(AppStrings.aiNoKeyWarning), findsOneWidget);
+
+    // Open AI Settings via key button, enter API key, save, and go back
+    await tester.tap(find.byIcon(Icons.key_rounded));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byIcon(Icons.edit_outlined).first);
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.widgetWithText(TextField, AppStrings.apiKeyLabel),
+      'sk-live-test-123',
+    );
+    await tester.tap(find.text(AppStrings.saveButton));
+    await tester.pumpAndSettle();
+    expect(find.text(AppStrings.aiConfiguredBadge), findsOneWidget);
+
+    await tester.tap(find.byTooltip(AppStrings.backAndSaveTooltip));
+    await tester.pumpAndSettle();
+    expect(find.text(AppStrings.aiNoKeyWarning), findsNothing);
   });
 }

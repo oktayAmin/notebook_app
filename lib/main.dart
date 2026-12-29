@@ -51,7 +51,8 @@ class _NotebookAppState extends State<NotebookApp> {
   late final AiAgentService _aiAgentService;
 
   AppSettings _settings = const AppSettings();
-  AiSettings _aiSettings = const AiSettings();
+  final ValueNotifier<AiSettings> _aiSettingsNotifier =
+      ValueNotifier(const AiSettings());
   bool _lockEnabled = false;
   bool _initialized = false;
 
@@ -67,14 +68,20 @@ class _NotebookAppState extends State<NotebookApp> {
     _loadInitialState();
   }
 
+  @override
+  void dispose() {
+    _aiSettingsNotifier.dispose();
+    super.dispose();
+  }
+
   Future<void> _loadInitialState() async {
     final loadedSettings = await _settingsStorage.loadSettings();
     final loadedAi = await _aiSettingsStorage.load();
     final lockState = await _lockService.loadState();
     if (!mounted) return;
+    _aiSettingsNotifier.value = loadedAi;
     setState(() {
       _settings = loadedSettings;
-      _aiSettings = loadedAi;
       _lockEnabled = lockState.isEnabled;
       _initialized = true;
     });
@@ -86,7 +93,7 @@ class _NotebookAppState extends State<NotebookApp> {
   }
 
   Future<void> _updateAiSettings(AiSettings updated) async {
-    setState(() => _aiSettings = updated);
+    _aiSettingsNotifier.value = updated;
     await _aiSettingsStorage.save(updated);
   }
 
@@ -96,7 +103,7 @@ class _NotebookAppState extends State<NotebookApp> {
       storage: _storage,
       settings: _settings,
       onSettingsChanged: _updateSettings,
-      aiSettings: _aiSettings,
+      aiSettingsListenable: _aiSettingsNotifier,
       onAiSettingsChanged: _updateAiSettings,
       lockService: _lockService,
       backupService: _backupService,

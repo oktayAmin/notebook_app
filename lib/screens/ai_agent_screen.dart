@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../core/constants/app_strings.dart';
@@ -12,14 +13,14 @@ class AiAgentScreen extends StatefulWidget {
   const AiAgentScreen({
     super.key,
     required this.notes,
-    required this.aiSettings,
+    required this.aiSettingsListenable,
     required this.agentService,
     required this.onOpenAiSettings,
     required this.onSaveResponseAsNote,
   });
 
   final List<Note> notes;
-  final AiSettings aiSettings;
+  final ValueListenable<AiSettings> aiSettingsListenable;
   final AiAgentService agentService;
   final VoidCallback onOpenAiSettings;
   final ValueChanged<String> onSaveResponseAsNote;
@@ -47,7 +48,7 @@ class _AiAgentScreenState extends State<AiAgentScreen> {
     final text = (presetQuestion ?? _inputController.text).trim();
     if (text.isEmpty || _isSending) return;
 
-    final config = widget.aiSettings.activeConfig;
+    final config = widget.aiSettingsListenable.value.activeConfig;
     if (!config.isConfigured) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text(AppStrings.aiNoKeyWarning)),
@@ -108,36 +109,39 @@ class _AiAgentScreenState extends State<AiAgentScreen> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final activeConfig = widget.aiSettings.activeConfig;
 
-    return Scaffold(
-      appBar: AppBar(
-        automaticallyImplyLeading: false,
-        title: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(AppStrings.aiAgentTitle),
-            Text(
-              '${activeConfig.displayName} • ${activeConfig.effectiveModel}',
-              style: theme.textTheme.labelSmall?.copyWith(
-                color: Colors.white.withValues(alpha: 0.85),
-              ),
+    return ValueListenableBuilder<AiSettings>(
+      valueListenable: widget.aiSettingsListenable,
+      builder: (context, aiSettings, _) {
+        final activeConfig = aiSettings.activeConfig;
+        return Scaffold(
+          appBar: AppBar(
+            automaticallyImplyLeading: false,
+            title: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(AppStrings.aiAgentTitle),
+                Text(
+                  '${activeConfig.displayName} • ${activeConfig.effectiveModel}',
+                  style: theme.textTheme.labelSmall?.copyWith(
+                    color: Colors.white.withValues(alpha: 0.85),
+                  ),
+                ),
+              ],
             ),
-          ],
-        ),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.key_rounded),
-            tooltip: AppStrings.aiSettingsTitle,
-            onPressed: widget.onOpenAiSettings,
+            actions: [
+              IconButton(
+                icon: const Icon(Icons.key_rounded),
+                tooltip: AppStrings.aiSettingsTitle,
+                onPressed: widget.onOpenAiSettings,
+              ),
+              IconButton(
+                icon: const Icon(Icons.arrow_back),
+                tooltip: AppStrings.backAndSaveTooltip,
+                onPressed: () => Navigator.of(context).pop(),
+              ),
+            ],
           ),
-          IconButton(
-            icon: const Icon(Icons.arrow_back),
-            tooltip: AppStrings.backAndSaveTooltip,
-            onPressed: () => Navigator.of(context).pop(),
-          ),
-        ],
-      ),
       body: Column(
         children: [
           if (!activeConfig.isConfigured)
@@ -329,6 +333,8 @@ class _AiAgentScreenState extends State<AiAgentScreen> {
           ),
         ],
       ),
+        );
+      },
     );
   }
 }

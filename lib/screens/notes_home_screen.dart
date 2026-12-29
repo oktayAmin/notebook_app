@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../core/constants/app_strings.dart';
@@ -25,7 +26,7 @@ class NotesHomeScreen extends StatefulWidget {
     required this.storage,
     required this.settings,
     required this.onSettingsChanged,
-    required this.aiSettings,
+    required this.aiSettingsListenable,
     required this.onAiSettingsChanged,
     this.lockService,
     this.backupService,
@@ -35,7 +36,7 @@ class NotesHomeScreen extends StatefulWidget {
   final NoteStorage storage;
   final AppSettings settings;
   final ValueChanged<AppSettings> onSettingsChanged;
-  final AiSettings aiSettings;
+  final ValueListenable<AiSettings> aiSettingsListenable;
   final ValueChanged<AiSettings> onAiSettingsChanged;
   final AppLockService? lockService;
   final BackupService? backupService;
@@ -129,7 +130,7 @@ class _NotesHomeScreenState extends State<NotesHomeScreen> {
         builder: (_) => SettingsScreen(
           settings: widget.settings,
           onSettingsChanged: widget.onSettingsChanged,
-          aiSettings: widget.aiSettings,
+          aiSettingsListenable: widget.aiSettingsListenable,
           onAiSettingsChanged: widget.onAiSettingsChanged,
           notes: _notes,
           lockService: widget.lockService ?? AppLockService(),
@@ -154,13 +155,13 @@ class _NotesHomeScreenState extends State<NotesHomeScreen> {
       MaterialPageRoute(
         builder: (_) => AiAgentScreen(
           notes: _notes,
-          aiSettings: widget.aiSettings,
+          aiSettingsListenable: widget.aiSettingsListenable,
           agentService: widget.aiAgentService ?? AiAgentService(),
           onOpenAiSettings: () {
             Navigator.of(context).push(
               MaterialPageRoute(
                 builder: (_) => AiSettingsScreen(
-                  aiSettings: widget.aiSettings,
+                  aiSettingsListenable: widget.aiSettingsListenable,
                   onAiSettingsChanged: widget.onAiSettingsChanged,
                 ),
               ),
